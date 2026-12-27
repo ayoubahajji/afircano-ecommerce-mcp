@@ -1,0 +1,53 @@
+{
+  "version": "public-example-v1",
+  "ratesNote": "Illustrative configuration, not actual provider quotes, not live exchange rates or a recommendation. Replace rates, service, freight and decision thresholds with your verified business inputs.",
+  "cpdUsd": 10,
+  "targetContributionUsd": 10,
+  "testPieces": 20,
+  "preferredPackedGramsPerOffer": 250,
+  "maxPackedGramsPerOfferExclusive": 350,
+  "minBundleCostUsd": 1,
+  "maxBundleCostUsd": 3.5,
+  "freshAdDaysExclusive": 30,
+  "rounding": 500,
+  "countries": {
+    "TD": {
+      "name": "Chad",
+      "currency": "XAF",
+      "fx": 700,
+      "service": 6000,
+      "freightPerKg": 12000,
+      "minPrice": 15000,
+      "maxPrice": 30000
+    },
+    "BF": {
+      "name": "Burkina Faso",
+      "currency": "XOF",
+      "fx": 650,
+      "service": 4500,
+      "freightPerKg": 11000,
+      "minPrice": 15000,
+      "maxPrice": 30000
+    },
+    "ML": {
+      "name": "Mali",
+      "currency": "XOF",
+      "fx": 650,
+      "service": 4500,
+      "freightPerKg": 11000,
+      "minPrice": 15000,
+      "maxPrice": 30000
+    },
+    "CI": {
+      "name": "Côte d’Ivoire",
+      "currency": "XOF",
+      "fx": 650,
+      "service": 4500,
+      "freightPerKg": 11000,
+      "minPrice": 15000,
+      "maxPrice": 30000
+    }
+  },
+  "excludedNames": [],
+  "excludedJobsOrProducts": []
+}

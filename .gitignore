@@ -1,0 +1,12 @@
+node_modules/
+data/
+drafts/
+*.sqlite
+*.sqlite-*
+*.wav
+*.mp4
+.env
+.env.*
+*.local.json
+__pycache__/
+.DS_Store

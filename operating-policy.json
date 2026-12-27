@@ -1,0 +1,84 @@
+{
+  "version": "public-example-v1",
+  "source": "Illustrative operating defaults. Replace with your own strategy and verified fulfillment terms.",
+  "launchOrder": [
+    "TD",
+    "BF",
+    "ML",
+    "CI"
+  ],
+  "research": {
+    "maxRunsPerDay": 2,
+    "candidateTargetPerDay": 6,
+    "noQuotaOverride": true,
+    "stopOnEmptyOrRateLimit": true,
+    "markets": [
+      "TD",
+      "BF",
+      "ML",
+      "CI",
+      "FR",
+      "BE",
+      "US"
+    ],
+    "strategy": "Find a different SKU doing the same proven job, not a copy of the exact competitor SKU."
+  },
+  "test": {
+    "dailyBudgetUsd": 5,
+    "days": 3,
+    "totalCapUsd": 15,
+    "maxAngles": 2,
+    "earlyReviewSpendUsd": 1,
+    "earlyReviewEndUsd": 1.5,
+    "minCtrPct": 1.5,
+    "maxCpcUsd": 0.15,
+    "maxCostLpvUsd": 0.25,
+    "leadReviewSpendUsd": 3.5,
+    "leadReviewEndUsd": 4,
+    "minLpv": 25,
+    "promisingCplUsd": 1,
+    "strongCplUsd": 0.9,
+    "pauseWhenFulfillmentClosed": true
+  },
+  "store": {
+    "seller": "https://seller-area.youcan.shop",
+    "mode": "YouCan Pages, not a product-only URL",
+    "visuals": 4,
+    "offerSelectors": false,
+    "checkout": [
+      "Nom complet",
+      "Téléphone",
+      "Adresse de livraison"
+    ],
+    "requireCityRestriction": true,
+    "requireRealBackendPrice": true,
+    "publishRequiresSeparateOwnerAuthorization": true
+  },
+  "cities": {
+    "TD": "N'Djamena",
+    "BF": "Ouagadougou",
+    "ML": "Bamako",
+    "CI": "Abidjan"
+  },
+  "video": {
+    "angles": 2,
+    "aspectRatio": "9:16",
+    "width": 1080,
+    "height": 1920,
+    "motionOnly": true,
+    "hookSeconds": 3,
+    "shotLengthSeconds": [
+      1.5,
+      3
+    ],
+    "voice": "Google AI Voice / Google AI Studio, French, supplied via authorized user workflow",
+    "stripOriginalAudio": true,
+    "music": "quiet original or appropriately licensed instrumental, ducked under voice",
+    "caption": "lower-third white/yellow sentence case, 1–2 short lines, semi-transparent black background; no karaoke",
+    "pricesInVoiceOrCaption": false,
+    "noTemplatesBordersCardsOrStaticImages": true,
+    "sourceRights": "Use supplied, licensed, authorized, or original footage; competitor ads are research references, not blanket permission to reuse.",
+    "cta": "Country-neutral, price-free, truthful CTA over moving product footage."
+  },
+  "timezone": "UTC"
+}
