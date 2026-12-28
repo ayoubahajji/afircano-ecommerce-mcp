@@ -31,6 +31,7 @@ git clone https://github.com/ayoubahajji/afircano-ecommerce-mcp.git
 cd afircano-ecommerce-mcp
 npm install
 npm test
+npm run doctor
 ```
 
 Edit policy.json and operating-policy.json to set your verified provider rates, costs, markets, acceptable weight, pricing bands, call-confirmation/fulfillment rules, country cities and test budget. Defaults are **synthetic examples**, not financial advice, actual supplier quotes, or live currency rates. Pricing assumes integer local currency units; the bundled landing template is French with COD wording. Adapt the template and copy for other languages and fulfillment methods.
@@ -105,11 +106,19 @@ codex mcp add google_voice -- node "$(pwd)/voice-server.cjs"
 
 The core voice_batch reuses the same module. Do not use concurrent browser jobs from different agents. No silent substitute provider.
 
-**Cutline Fast:** cutline-server.cjs is our original wrapper, not Cutline Studio itself. It requires a compatible separately installed Cutline Studio MCP runtime (CUTLINE_RUNTIME points at the runtime folder); the vendor implementation is not redistributed. Use it only with compatible authorized local software. The core's video plans can also be adapted to another editor.
+**Cutline Fast (portable, v0.4.1):** the repo now bundles the original MIT-licensed Cutline Studio 2.3 headless runtime under `vendor/cutline-runtime`, including its license and notices. No desktop app, native executable or private data is included. `npm install` installs the platform-appropriate Canvas dependency. Install Python 3 and FFmpeg separately; for automatic captions you also need a compatible local Whisper executable/model or supply SRT/VTT instead. No paid API is required for basic editing.
 
 ```sh
+# From the repository root (after installing Node, Python and FFmpeg):
+npm install
+npm run doctor
+npm run test:portable  # optional local render smoke test
 codex mcp add cutline_fast -- node "$(pwd)/cutline-server.cjs"
 ```
+
+If the previous clone showed a missing runtime error, update to this version, run `npm install`, and restart Codex. Remove any old invalid CUTLINE_RUNTIME environment override; the bundled runtime is the default. For a separately installed compatible desktop runtime, set CUTLINE_RUNTIME to its actual runtime folder only if you want that override. The Windows/Linux headless setup uses local equivalents of Python and FFmpeg, not a Mac-only path; the portable smoke test is currently verified on macOS.
+
+The core's video plans can also be adapted to another editor.
 
 ## Quality and safety
 

@@ -1,11 +1,26 @@
 {
   "name": "afircano-ecommerce-mcp",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Open-source MCP-first e-commerce research, unit economics, landing pages and creative workflows",
   "license": "MIT",
   "type": "commonjs",
-  "engines": {"node": ">=22.13"},
-  "scripts": {"start": "node server.cjs", "test": "node test.cjs", "owner": "node owner.cjs", "voice": "node voice-server.cjs", "cutline": "node cutline-server.cjs"},
-  "dependencies": {"@modelcontextprotocol/sdk": "1.32.3", "zod": "4.6.7", "playwright-core": "1.63.0"}
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node test.cjs",
+    "owner": "node owner.cjs",
+    "voice": "node voice-server.cjs",
+    "cutline": "node cutline-server.cjs",
+    "doctor": "node doctor.cjs",
+    "test:portable": "node portable-test.cjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7",
+    "playwright-core": "1.63.0",
+    "@napi-rs/canvas": "1.0.11"
+  }
 }

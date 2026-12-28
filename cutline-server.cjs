@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 const path=require('node:path'), fs=require('node:fs/promises'), os=require('node:os');
-const runtime=process.env.CUTLINE_RUNTIME || path.join(os.homedir(),'Library/Application Support/Cutline Studio MCP/runtime');
+const {runtime}=require('./cutline-runtime.cjs').resolveRuntime();
 const {createRequire}=require('node:module');
 const req=createRequire(path.join(runtime,'package.json'));
 const {z}=req('zod');
