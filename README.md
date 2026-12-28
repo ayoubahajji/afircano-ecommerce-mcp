@@ -29,7 +29,7 @@ Requirements: Node.js 22.13+ (Node 26 tested), npm, Python 3 (template builder),
 ```sh
 git clone https://github.com/ayoubahajji/afircano-ecommerce-mcp.git
 cd afircano-ecommerce-mcp
-npm install
+npm ci
 npm test
 npm run doctor
 ```
@@ -110,13 +110,13 @@ The core voice_batch reuses the same module. Do not use concurrent browser jobs 
 
 ```sh
 # From the repository root (after installing Node, Python and FFmpeg):
-npm install
+npm ci
 npm run doctor
 npm run test:portable  # optional local render smoke test
 codex mcp add cutline_fast -- node "$(pwd)/cutline-server.cjs"
 ```
 
-If the previous clone showed a missing runtime error, update to this version, run `npm install`, and restart Codex. Remove any old invalid CUTLINE_RUNTIME environment override; the bundled runtime is the default. For a separately installed compatible desktop runtime, set CUTLINE_RUNTIME to its actual runtime folder only if you want that override. The Windows/Linux headless setup uses local equivalents of Python and FFmpeg, not a Mac-only path; the portable smoke test is currently verified on macOS.
+If the previous clone showed a missing runtime error, update to this version, run `npm ci`, and restart Codex. Remove any old invalid CUTLINE_RUNTIME environment override; the bundled runtime is the default. For a separately installed compatible desktop runtime, set CUTLINE_RUNTIME to its actual runtime folder only if you want that override. The Windows/Linux headless setup uses local equivalents of Python and FFmpeg, not a Mac-only path; the portable smoke test is currently verified on macOS.
 
 The core's video plans can also be adapted to another editor.
 
