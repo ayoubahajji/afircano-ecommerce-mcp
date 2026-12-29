@@ -65,6 +65,7 @@
     "footagePriority": "facebook_ad_library",
     "flowVideoDefault": false,
     "frenchHookRefresh": true,
+    "editingEngine": "cutline_mcp_only",
     "frenchHookReplacementSeconds": [3, 5],
     "preserveAuthorizedFrenchAudioAndBody": true,
     "flowInsertSeconds": 5,

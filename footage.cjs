@@ -41,19 +41,9 @@ function validate(c,angles){
   }
  }
 }
-function compose(a,folder){
- if(!a.flowInsert)return a.footage;
- const extra=a.flowInsert,files=[];
- // Cutline consumes 2.5s per input. Split the insert so the second half is retained.
- const dir=fs.mkdtempSync(path.join(folder,'insert-'));
- for(let i=0;i<2;i++){
-  const f=path.join(dir,i+'.mp4');
-  const r=spawnSync(process.env.FFMPEG_PATH||'ffmpeg',['-nostdin','-v','error','-ss',String(i*2.5),'-i',extra.file,'-t','2.5','-an','-map','0:v:0','-c:v','libx264','-pix_fmt','yuv420p',f],{timeout:30000});
-  if(r.status!==0||!fs.existsSync(f)||!fs.statSync(f).size)throw Error('Unreadable Flow insert');
-  const q=spawnSync(process.env.FFPROBE_PATH||'ffprobe',['-v','error','-show_entries','format=duration','-of','csv=p=0',f],{encoding:'utf8',timeout:10000});
-  if(q.status!==0||!(Number(q.stdout)>=2.4))throw Error('Supply a complete five-second Flow clip');
-  files.push(f);
- }
- const order=[...a.footage];order.splice(extra.purpose==='stronger_hook'?0:1,0,...files);return order;
+function compose(a){
+ const footage=[...a.footage],footageRanges=a.footageRanges?[...a.footageRanges]:footage.map(()=>null);
+ if(a.flowInsert){const extra=a.flowInsert,i=extra.purpose==='stronger_hook'?0:1;footage.splice(i,0,extra.file,extra.file);footageRanges.splice(i,0,{in:0,duration:2.5},{in:2.5,duration:2.5});}
+ return {footage,...(footageRanges.some(Boolean)?{footageRanges}:{})};
 }
 module.exports={source,purpose,insert,lookup,check,validate,compose};

@@ -56,10 +56,11 @@ async function main(){
   const projects=new Map(),jobs=new Map();
   const mockProviders={call:async(kind,name,args)=>{
    if(kind==='flow'){flowCount++;throw Error('Unexpected Flow image request');}
-   if(name==='draft_ad'){draftCount++;const projectId=crypto.randomUUID(),jobId=crypto.randomUUID();projects.set(projectId,{revision:1,clips:[],assets:[]});jobs.set(jobId,{sourceOk:true,revision:1,contactSheet:files[0],duration:5});return {projectId,jobId};}
+   if(name==='source_reference')return {path:files[0]};
+   if(name==='draft_ad'||name==='draft_hook_refresh'){draftCount++;const projectId=crypto.randomUUID(),jobId=crypto.randomUUID();projects.set(projectId,{revision:1,clips:[],assets:[],...(name==='draft_hook_refresh'?{source:args.source}: {})});jobs.set(jobId,{sourceOk:true,revision:1,contactSheet:files[0],duration:5});return {projectId,jobId};}
    if(name==='job')return {status:'done',result:jobs.get(args.jobId)};
    if(name==='inspect')return projects.get(args.projectId);
-   if(name==='deliver'){renderCount++;const jobId=crypto.randomUUID();jobs.set(jobId,{path:footage[(renderCount-1)%2],width:1080,height:1920,revision:1,duration:5,verification:{fixture:true}});return {jobId};}
+   if(name==='deliver'){renderCount++;const jobId=crypto.randomUUID();const src=projects.get(args.projectId).source,out=src?path.join(tmp,jobId+'.mp4'):footage[(renderCount-1)%2];if(src)fs.copyFileSync(src,out);jobs.set(jobId,{path:out,width:1080,height:1920,revision:1,duration:5,verification:{fixture:true}});return {jobId};}
    throw Error('Unexpected provider '+name);
   }};
   const voice={status:async()=>({ready:!blocked,hint:'Synthetic blocked preflight'}),generate:async()=>{voiceCount++;return {status:'complete',file:wave,durationSeconds:5};}};
@@ -88,13 +89,9 @@ async function main(){
   const fp=require('./footage.cjs');
   for(const purpose of ['stronger_hook','missing_insert']){
    const seq=fp.compose({footage,flowInsert:{file:synthetic,purpose,reason:'Test'}},tmp);
-   assert.equal(seq.length,4);assert.equal(seq[purpose==='stronger_hook'?2:0],footage[0]);
-   for(const f of seq.filter(x=>!footage.includes(x))){
-    const probe=JSON.parse(spawnSync('ffprobe',['-v','error','-show_entries','stream=codec_type:format=duration','-of','json',f],{encoding:'utf8'}).stdout);
-    assert.deepEqual(probe.streams,[{codec_type:'video'}]);assert.equal(Number(probe.format.duration),2.5);
-   }
+   assert.equal(seq.footage.length,4);const i=purpose==='stronger_hook'?0:1;assert.equal(seq.footage[i],synthetic);assert.deepEqual(seq.footageRanges.slice(i,i+2),[{in:0,duration:2.5},{in:2.5,duration:2.5}]);
   }
-  console.log('PASS real FFmpeg split, five seconds retained, no source audio, hook and insert placement');
+  console.log('PASS five-second insert represented as native Cutline source ranges, no intermediary edits');
   const startVideo={action:'start_video',candidateId:cid,angles:[{source,angle:'Frustration',hook:'Le tissu résiste ?',script:'Découvrez un geste pratique pour votre quotidien.',cta:'Découvrez le produit',footage:[footage[0]],rightsNote:'Synthetic fixture'},{source,angle:'Rapidité',hook:'Terminé en un geste',script:'Préparez votre journée autrement. Regardez cette démonstration.',cta:'Commandez maintenant',footage:[footage[1]],rightsNote:'Synthetic fixture'}]};
   for(const bad of [{...source,origin:'supplier'},{...source,adUrl:'https://www.facebook.com/ads/library/?id=888'}]){
    const invalid=structuredClone(startVideo);invalid.angles[0].source=bad;await assert.rejects(media.run(invalid),/Facebook/);
@@ -147,16 +144,15 @@ async function main(){
    }
    const created=await media.run({action:'start_video',candidateId,angles:scripts.slice(0,2-french),frenchHooks});
    await media.active.get(created.jobId);const st=await media.run({action:'status',jobId:created.jobId});
-   assert.equal(st.status,french===2?'REVIEW_EXPORTS':'REVIEW_DRAFTS',JSON.stringify(st));
-   assert.equal(voiceCount-before,2-french);assert.equal(draftCount-prevDrafts,2-french);
-   if(french<2){
+   assert.equal(st.status,'REVIEW_DRAFTS',JSON.stringify(st));
+   assert.equal(voiceCount-before,2-french);assert.equal(draftCount-prevDrafts,2);
+   {
     await media.run({action:'review_video',jobId:created.jobId,reviewed:true,reviewNote:'Fixture'});await media.active.get(created.jobId);
    }
    const finals=await media.run({action:'status',jobId:created.jobId});
    assert.equal(finals.exports.length,2);assert.deepEqual(finals.exports.slice(0,french).map(o=>o.sourceFile),[synthetic,second].slice(0,french));
    for(const x of finals.exports.slice(0,french)){assert.notEqual(x.file,x.sourceFile);assert.equal(x.hookSeconds,3);assert(fs.existsSync(x.file+'.provenance.json'));assert.equal(x.mode,'french_hook_refresh');
-    const pp=JSON.parse(spawnSync('ffprobe',['-v','error','-show_format','-show_streams','-of','json',x.file],{encoding:'utf8'}).stdout);assert(!pp.format.tags.comment);if(x.sourceFile===synthetic){assert.equal(pp.format.tags.copyright,'Fixture rights');assert(pp.streams.some(s=>s.codec_type==='audio'));}
-    const tail=spawnSync('ffmpeg',['-v','info','-ss','3.2','-i',x.sourceFile,'-ss','3.2','-i',x.file,'-filter_complex','[0:v][1:v]psnr','-an','-f','null','-'],{encoding:'utf8'});assert.equal(tail.status,0);const psnr=tail.stderr.match(/average:([\d.]+|inf)/);assert(psnr&&Number(psnr[1])>30,'Body must match visual source after cut');
+    assert.equal(x.editor,'cutline_fast');if(x.sourceFile===synthetic)assert.equal(x.attribution.copyright,'Fixture rights');
    }
    assert.equal((await media.run({action:'finish_video',jobId:created.jobId,reviewed:true,reviewNote:'Fixture'})).status,'DONE');
   }

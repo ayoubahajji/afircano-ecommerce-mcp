@@ -18,15 +18,8 @@ function plan(versions,probe,hash){
 function describe(p){
  return {...(p.saturation?{saturation:p.saturation}:{}),keepFrench:p.originals.map(v=>v.file),refreshFrenchHooks:p.originals.map(v=>({adUrl:v.adUrl,file:v.file,seconds:v.hookSeconds||3})),newFrenchAngles:p.newAngles,distinctVideos:p.pool.length,next:!p.pool.length?'Find exact authorized product footage.':p.originals.length?'Call plan_french_hooks; generate only the same-concept opening(s) in Flow. Pass inspected frenchHooks and '+p.newAngles+' new French angle brief(s) to start_video. Preserve original French audio and body.':'Create two distinct French angles from English footage.'};
 }
-function segments(v,root){
- const dir=path.join(root,'shots-'+v.sha256),marker=path.join(dir,'ready.json');
- if(fs.existsSync(marker)){const list=JSON.parse(fs.readFileSync(marker));if(list.every(f=>fs.existsSync(f)))return list;}
- fs.mkdirSync(dir,{recursive:true});
- const r=spawnSync(process.env.FFMPEG_PATH||'ffmpeg',['-nostdin','-v','error','-y','-i',v.file,'-map','0:v:0','-an','-vf','fps=30','-c:v','libx264','-preset','veryfast','-crf','17','-bf','0','-g','75','-sc_threshold','0','-f','segment','-segment_time','2.5','-segment_time_delta','0.02','-reset_timestamps','1',path.join(dir,'shot-%05d.mp4')],{timeout:120000});
- if(r.status!==0)throw Error('Could not prepare the authorized ad footage');
- const list=fs.readdirSync(dir).filter(f=>/^shot-\d+\.mp4$/.test(f)).sort().map(f=>path.join(dir,f));
- if(list.length<2)throw Error('Need another usable shot for a distinct opening');
- fs.writeFileSync(marker,JSON.stringify(list));return list;
+function segments(v){
+ const r=spawnSync(process.env.FFPROBE_PATH||'ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=duration:format=duration','-of','json',v.file],{encoding:'utf8',timeout:15000});if(r.status!==0)throw Error('Cannot inspect source duration');const p=JSON.parse(r.stdout),duration=Number(p.streams?.[0]?.duration||p.format?.duration);if(!Number.isFinite(duration)||duration<2.6)throw Error('Need more footage for distinct opening');const result=[];for(let t=0;t<duration-.05;t+=2.5)result.push({in:t,duration:Math.min(2.5,duration-t)});return result;
 }
 function prepare(p,briefs,root,hash){
  if(!p.pool.length)throw Error('No exact product match');
@@ -42,7 +35,7 @@ function prepare(p,briefs,root,hash){
   }
   const shots=segments(v,root);
   const offset=v.language==='fr'?(Math.max(1,Math.floor(shots.length/2))+i)%shots.length:i?Math.floor(shots.length/2):0;
-  return {...b,source:{origin:'facebook_ad_library',adUrl:v.adUrl,reviewNote:v.reviewNote},rightsNote:v.rightsNote,footage:[...shots.slice(offset),...shots.slice(0,offset)]};
+  return {...b,source:{origin:'facebook_ad_library',adUrl:v.adUrl,reviewNote:v.reviewNote},rightsNote:v.rightsNote,footage:shots.map(()=>v.file),footageRanges:[...shots.slice(offset),...shots.slice(0,offset)]};
  });
 }
 module.exports={version,plan,describe,prepare};

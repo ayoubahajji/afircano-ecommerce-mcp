@@ -11,7 +11,7 @@ const refs={
  chatgpt_images:{mode:'Built-in Codex image generation for every landing visual',tools:['image_gen.imagegen']},
  google_flow:{mode:'registered local MCP',status:'Optional; sign in and check project and credits',tools:['flow_status','flow_generate','flow_wait','flow_assets','flow_download'],guard:'French hook refresh or essential English-route video insert only. Use one policy-capped batch, single output per scene, explicit credit caps. Generated product footage is not evidence of real product performance. Review every asset.'},
  google_voice:{mode:'registered local MCP and shared module used by voice_batch',status:'Optional; configure and verify local session',tools:['voice_status','voice_generate'],guard:'Use validated scripts; check no-key state; no billing change or alternate voice provider.'},
- cutline_fast:{mode:'registered local MCP',status:'configured and fixture-tested',tools:['draft_ad','job','inspect','deliver','batch','projects','reference'],guard:'Review actual audio, captions, footage and contact sheet before delivery. Current revision required.'},
+ cutline_fast:{mode:'registered local MCP',status:'configured and fixture-tested',tools:['draft_ad','draft_hook_refresh','source_reference','job','inspect','deliver','batch','projects','reference'],guard:'Review actual audio, captions, footage and contact sheet before delivery. Current revision required.'},
  cutline_studio:{mode:'registered native editor MCP',status:'configured',guard:'Use only when detailed native editing exceeds Cutline Fast; read capabilities/guide.'},
  afircano_engine:{mode:'local policy, queue and orchestration',tools:['workflow_run','media_run','product_start','alibaba_source','weight_check','pricing','qa_check','submit_batch','pipeline','creative_queue','landing_design','landing_assets','landing_draft','landing_validate','video_plan','media_handoff','voice_batch','youcan_handoff','research','campaign','integrations'],guard:'supply pass current evidence automatically queues creative claims; no routine owner review.'}
 };
@@ -24,7 +24,7 @@ function integrations({workflow='overview'}={}){
   research:['research(begin) → authorized research → research(finish) → alibaba_source(search/evaluate) → submit_batch → QA evidence review','Reject overweight offers immediately; hold missing supplier packaging specs. Use Flow only after automatic eligibility and within configured included credits; synthetic footage is never QA evidence']
  };
  if(!routes[workflow])throw Error('Unknown workflow');
- return {version:'0.9.3',workflow,connections:refs,steps:routes[workflow],note:'Verified observations are dated, not live health checks. Codex calls connected YouCan/Flow/Cutline tools directly using the handoff; voice_batch invokes the shared local Google Voice module. No remote YouCan credentials are stored.'};
+ return {version:'0.9.4',workflow,connections:refs,steps:routes[workflow],note:'Verified observations are dated, not live health checks. Codex calls connected YouCan/Flow/Cutline tools directly using the handoff; voice_batch invokes the shared local Google Voice module. No remote YouCan credentials are stored.'};
 }
 function verifyScripts(scripts){
  if(scripts.length!==2)throw Error('Exactly two angle scripts required.');

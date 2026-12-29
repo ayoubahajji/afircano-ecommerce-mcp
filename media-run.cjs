@@ -38,7 +38,7 @@ function preflight(angles,probeFile=probe){
   for(const f of new Set(a.footage))probeFile(f);
   if(a.musicFile)file(a.musicFile);
  }
- const first=angles.map(a=>fileHash(a.footage[0]));
+ const first=angles.map(a=>fileHash(a.footage[0])+':'+(a.footageRanges?.[0]?.in||0));
  if(first[0]===first[1])throw Error('Two angles must have distinct opening footage');
 }
 // Private, fixed allowlist: no arbitrary command, provider or tool invocation from agent input.
@@ -54,7 +54,7 @@ class LocalProviders{
   await client.connect(transport);this.clients.set(kind,client);return client;
  }
  async call(kind,name,args){
-  const allowed={cutline:['draft_ad','job','inspect','deliver']};
+  const allowed={cutline:['draft_ad','draft_hook_refresh','source_reference','job','inspect','deliver']};
   if(!allowed[kind]?.includes(name))throw Error('Provider action not allowed');
   const client=await this.connect(kind);
   const result=await client.callTool({name,arguments:args},undefined,{timeout:55000});
@@ -113,13 +113,9 @@ class MediaRun{
  async video(id){
   const job=this.row(id),data=parse(job.payload),angles=data.input.angles||data.input;
   data.originals=data.input.originals||[];
-  if(data.originals.length&&data.input.frenchHooks){
-   this.ensureTask(job);this.update(id,'RUNNING','french_hook_assembly',data);
-   const root=this.operations.folder(this.engine.row(job.candidate_id));
-   data.originals=data.originals.map(v=>french.refresh(v,data.input.frenchHooks.find(h=>require('./core.cjs').adId(h.adUrl)===require('./core.cjs').adId(v.adUrl)),root,fileHash));
-   this.update(id,'RUNNING','french_hooks_saved',data);
-  }
-  if(!angles.length){this.ensureTask(job);data.exports=data.originals;this.update(id,'REVIEW_EXPORTS','review',data);return;}
+  const refreshes=data.input.frenchHooks?data.originals.map(v=>({v,h:data.input.frenchHooks.find(h=>require('./core.cjs').adId(h.adUrl)===require('./core.cjs').adId(v.adUrl))})):[];
+  if(!angles.length&&!refreshes.length){this.ensureTask(job);data.exports=data.originals;this.update(id,'REVIEW_EXPORTS','review',data);return;}
+  if(angles.length){
   this.ensureTask(job);
   const voice=this.voice||require(path.resolve(__dirname,'voice-server.cjs'));
   this.update(id,'RUNNING','voice_preflight',data);
@@ -132,13 +128,15 @@ class MediaRun{
    if(a.flowInsert&&!(v.durationSeconds>10))throw Error('Five-second insert would dominate this narration. Use a longer real product demo or omit the insert.');
    data.voices.push({file:file(v.file),durationSeconds:v.durationSeconds});this.update(id,'RUNNING','voice_'+(i+1)+'_saved',data);
   }
+  }
   this.ensureTask(job);
   const p=this.operations.video({taskId:job.task_id,worker,originals:data.originals,angles:angles.map((a,i)=>({...a,voiceover:data.voices[i].file,voiceSource:'google_ai_voice'}))});
   data.manifest=p.manifestPath;data.drafts=[];
-  for(const [i,j]of p.jobs.entries()){
+  const jobs=[...refreshes.map(({v,h})=>({tool:'draft_hook_refresh',args:french.draft(v,h,fileHash),refresh:{v,h}})),...p.jobs.map(j=>({...j,tool:'draft_ad'}))];
+  for(const [i,j]of jobs.entries()){
    this.ensureTask(job);this.update(id,'RUNNING','draft_'+(i+1)+'_dispatched',data);
-   const queued=await this.providers.call('cutline','draft_ad',j.args);if(!queued.projectId||!queued.jobId)throw Error('Cutline did not return project/job IDs');
-   data.drafts.push({projectId:queued.projectId,jobId:queued.jobId});this.update(id,'RUNNING','draft_'+(i+1)+'_waiting',data);
+   const queued=await this.providers.call('cutline',j.tool,j.args);if(!queued.projectId||!queued.jobId)throw Error('Cutline did not return project/job IDs');
+   data.drafts.push({projectId:queued.projectId,jobId:queued.jobId,...(j.refresh?{refresh:j.refresh,ratio:j.args.ratio}:{})});this.update(id,'RUNNING','draft_'+(i+1)+'_waiting',data);
    const result=await this.waitCutline(queued.jobId);
    if(!result?.sourceOk||!Number.isInteger(result.revision))throw Error('Cutline draft source check failed');
    const actual=await this.providers.call('cutline','inspect',{projectId:queued.projectId,details:true});
@@ -176,14 +174,14 @@ class MediaRun{
   const job=this.row(id),data=parse(job.payload);data.exports=[];
   for(const [i,d]of data.drafts.entries()){
    this.ensureTask(job);this.update(id,'RUNNING','render_'+(i+1)+'_dispatched',data);
-   const queued=await this.providers.call('cutline','deliver',{projectId:d.projectId,expectedRevision:d.revision,reviewApproved:true,format:'mp4',height:1920});
+   const queued=await this.providers.call('cutline','deliver',{projectId:d.projectId,expectedRevision:d.revision,reviewApproved:true,format:'mp4',height:d.refresh&&d.ratio!=='9:16'?1080:1920});
    if(!queued.jobId)throw Error('Render job ID missing');
    data.exports.push({projectId:d.projectId,jobId:queued.jobId});this.update(id,'RUNNING','render_'+(i+1)+'_waiting',data);
    const rendered=await this.waitCutline(queued.jobId);
-   if(rendered?.width!==1080||rendered.height!==1920||!rendered.verification||rendered.revision!==d.revision)throw Error('Rendered output verification or revision mismatch');
-   Object.assign(data.exports[i],{file:file(rendered.path),duration:rendered.duration,width:rendered.width,height:rendered.height});this.update(id,'RUNNING','render_'+(i+1)+'_saved',data);
+   if(!rendered?.verification||rendered.revision!==d.revision||(!d.refresh&&(rendered.width!==1080||rendered.height!==1920)))throw Error('Rendered output verification or revision mismatch');
+   Object.assign(data.exports[i],{file:file(rendered.path),duration:rendered.duration,width:rendered.width,height:rendered.height},d.refresh?french.provenance(d.refresh.v,d.refresh.h,rendered.path,fileHash):{});this.update(id,'RUNNING','render_'+(i+1)+'_saved',data);
   }
-  data.exports.unshift(...(data.originals||[]));
+  if(!data.input.frenchHooks)data.exports.unshift(...(data.originals||[]));
   this.update(id,'REVIEW_EXPORTS','review',data);
  }
  prepare(id){
@@ -199,7 +197,7 @@ class MediaRun{
   const r=this.row(id),d=parse(r.payload);let status=r.status;
   if(status==='RUNNING'&&((r.owner_pid===process.pid&&!this.active.has(id))||(r.owner_pid!==process.pid&&!alive(r.owner_pid))))status='INTERRUPTED';
   const next={AWAITING_CHATGPT_IMAGES:'Codex: use built-in ChatGPT Images once per missing role. Pass referenced_image_paths and prompt = common + role text. Save four separate files, then call import_images with jobId and generatedImages by role. No Flow or API fallback.',RUNNING:'Work continues in MCP; check status later (no provider polling needed).',INTERRUPTED:'Process ended while work may have executed. Inspect saved provider IDs/files; do not retry.',BLOCKED:'Inspect issue and saved provider IDs; no automatic regeneration.',REVIEW_DRAFTS:'Codex: review contact sheets, actual narration and saved timeline; then call review_video with actual review note. No owner approval.',REVIEW_EXPORTS:'Codex: inspect actual exported videos/audio; finish_video only after visual and audio QA.',REVIEW_IMAGES:'Codex: inspect four optimized images for exact product, French text and price; upload through authorized YouCan tools; prepare_landing once URLs are known.',LANDING_READY:'Use the saved hidden payload through authorized YouCan connector, verify backend and mobile checkout/preview. Not published.',DONE:'Verified local videos complete.'};
-  return {jobId:id,candidateId:r.candidate_id,revision:r.revision,kind:r.kind,status,stage:r.stage,...(status==='AWAITING_CHATGPT_IMAGES'?{generation:d.generation}:{}),...(d.input?.saturation?{saturation:d.input.saturation}:{}),...(d.originals?.length?{refreshedFrench:d.originals.map(v=>v.file)}:{}),...(d.error?{error:d.error}:{}),...(d.briefFile?{briefFile:d.briefFile,price:d.price}:{}),...(d.flowJobId?{flowJobId:d.flowJobId}:{}),...(d.flowFiles?{flowFiles:d.flowFiles}:{}),...(d.images?{images:d.images,assetsManifest:d.assetsManifest}:{}),...(d.voices?{voices:d.voices}:{}),...(d.drafts?{drafts:d.drafts}:{}),...(d.exports?{exports:d.exports}:{}),...(d.landing?{landing:d.landing}:{}),next:next[status]};
+  return {jobId:id,candidateId:r.candidate_id,revision:r.revision,kind:r.kind,status,stage:r.stage,...(status==='AWAITING_CHATGPT_IMAGES'?{generation:d.generation}:{}),...(d.input?.saturation?{saturation:d.input.saturation}:{}),...(d.exports?.some(v=>v.mode==='french_hook_refresh')?{refreshedFrench:d.exports.filter(v=>v.mode==='french_hook_refresh').map(v=>v.file)}:{}),...(d.error?{error:d.error}:{}),...(d.briefFile?{briefFile:d.briefFile,price:d.price}:{}),...(d.flowJobId?{flowJobId:d.flowJobId}:{}),...(d.flowFiles?{flowFiles:d.flowFiles}:{}),...(d.images?{images:d.images,assetsManifest:d.assetsManifest}:{}),...(d.voices?{voices:d.voices}:{}),...(d.drafts?{drafts:d.drafts}:{}),...(d.exports?{exports:d.exports}:{}),...(d.landing?{landing:d.landing}:{}),next:next[status]};
  }
  async run(input){
   const a=z.object(fields).strict().parse(input);
@@ -249,7 +247,7 @@ class MediaRun{
   if(a.action==='plan_french_hooks'){
    if(!plan?.originals.length)throw Error('Register reviewed French video versions first');
    if(this.db.prepare("SELECT 1 FROM media_runs WHERE candidate_id=? AND revision=? AND kind='video'").get(r.id,r.revision))throw Error('Existing video job; use status');
-   return french.plan(plan.originals,this.operations.folder(r),fileHash);
+   return french.plan(plan.originals,this.operations.folder(r),fileHash,(name,args)=>this.providers.call('cutline',name,args));
   }
   if(a.action==='plan_insert'){
    const x=a.flowRequest;if(!x)throw Error('Document reviewed ad, precise footage gap, purpose and prompt');
