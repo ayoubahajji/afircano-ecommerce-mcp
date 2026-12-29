@@ -12,10 +12,10 @@ const {Client}=req('@modelcontextprotocol/sdk/client/index.js'),{StdioClientTran
 const uuid=z.string().uuid(),local=z.string().refine(path.isAbsolute,'Absolute local file path'),url=z.string().url().refine(v=>v.startsWith('https://'),'HTTPS required'),country=z.enum(['TD','BF','ML','CI']);
 const roles=['hero','benefits','use','offer'];
 const worker='workflow:auto-media';
-const angle=z.object({source:footagePolicy.source,flowInsert:footagePolicy.insert.optional(),angle:str,hook:str,script:z.string().trim().min(1).max(3000),cta:str,footage:z.array(local).min(1).max(100),rightsNote:str,musicFile:local.optional()}).strict();
+const angle=z.object({source:footagePolicy.source,flowInsert:footagePolicy.insert.optional(),flowInserts:z.array(footagePolicy.insert).max(12).optional(),angle:str,hook:str,script:z.string().trim().min(1).max(3000),cta:str,footage:z.array(local).min(1).max(100),rightsNote:str,musicFile:local.optional()}).strict();
 const imageInput=z.object({country:country.default('TD'),referenceImage:local,productIdentity:z.string().trim().min(1).max(1500),hook:z.string().trim().min(1).max(180),benefits:z.array(z.string().trim().min(1).max(180)).min(2).max(5),steps:z.array(z.string().trim().min(1).max(180)).min(2).max(5),palette:z.enum(['navy-red','turquoise-orange','gold']).default('turquoise-orange')}).strict();
 const landingInput=z.object({country:country.default('TD'),productId:uuid,slug:z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),name:str,images:z.object({hero:url,benefits:url,use:url,offer:url}).strict(),faq:z.array(z.object({question:str,answer:str}).strict()).min(1).max(8),hook:str,accentColor:z.string().regex(/^#[a-fA-F0-9]{6}$/).optional()}).strict();
-const fields={country:country.optional(),survey:sat.survey.optional(),storeName:str.optional(),versions:z.array(versions.version).max(30).optional(),flowRequest:z.object({source:footagePolicy.source,purpose:footagePolicy.purpose,reason:str,prompt:str,maxCredits:z.number().int().positive().max(20)}).strict().optional(),action:z.enum(['footage','saturation','plan_french_hooks','plan_insert','start_video','start_images','import_images','prepare_landing','status','resume','review_video','finish_video']),candidateId:uuid.optional(),jobId:uuid.optional(),frenchHooks:z.array(french.hookFile).max(2).optional(),angles:z.array(angle.partial({source:true,rightsNote:true,footage:true})).max(2).optional(),generatedImages:z.object(Object.fromEntries(roles.map(k=>[k,local]))).strict().optional(),imageBrief:imageInput.optional(),landing:landingInput.optional(),reviewNote:str.optional(),reviewed:z.literal(true).optional(),waitSeconds:z.number().int().min(0).max(20).default(0)};
+const fields={country:country.optional(),survey:sat.survey.optional(),storeName:str.optional(),versions:z.array(versions.version).max(30).optional(),flowRequest:z.object({source:footagePolicy.source,purpose:footagePolicy.purpose,reason:str,prompt:str,maxCredits:z.number().int().positive().max(200),duration:z.number().int().min(3).max(15).optional()}).strict().optional(),action:z.enum(['footage','saturation','plan_french_hooks','plan_insert','start_video','start_images','import_images','prepare_landing','status','resume','review_video','finish_video']),candidateId:uuid.optional(),jobId:uuid.optional(),frenchHooks:z.array(french.hookFile).max(2).optional(),angles:z.array(angle.partial({source:true,rightsNote:true,footage:true})).max(2).optional(),generatedImages:z.object(Object.fromEntries(roles.map(k=>[k,local]))).strict().optional(),imageBrief:imageInput.optional(),landing:landingInput.optional(),reviewNote:str.optional(),reviewed:z.literal(true).optional(),waitSeconds:z.number().int().min(0).max(20).default(0)};
 const now=()=>new Date().toISOString(),sleep=ms=>new Promise(r=>setTimeout(r,ms)),json=JSON.stringify,parse=JSON.parse;
 const digest=o=>crypto.createHash('sha256').update(json(o)).digest('hex');
 function fileHash(f){const h=crypto.createHash('sha256'),fd=fs.openSync(file(f),'r'),buf=Buffer.allocUnsafe(1024*1024);try{let n;while((n=fs.readSync(fd,buf,0,buf.length,null))>0)h.update(buf.subarray(0,n));return h.digest('hex');}finally{fs.closeSync(fd);}}
@@ -125,7 +125,6 @@ class MediaRun{
    this.ensureTask(job);this.update(id,'RUNNING','voice_'+(i+1)+'_dispatched',data);
    const v=await voice.generate({script:a.script,name:'afircano-'+id.slice(0,8)+'-a'+(i+1),allowGeneration:true});
    if(v.status!=='complete')throw Error('Voice not completed');
-   if(a.flowInsert&&!(v.durationSeconds>10))throw Error('Five-second insert would dominate this narration. Use a longer real product demo or omit the insert.');
    data.voices.push({file:file(v.file),durationSeconds:v.durationSeconds});this.update(id,'RUNNING','voice_'+(i+1)+'_saved',data);
   }
   }
@@ -251,19 +250,18 @@ class MediaRun{
   }
   if(a.action==='plan_insert'){
    const x=a.flowRequest;if(!x)throw Error('Document reviewed ad, precise footage gap, purpose and prompt');
-   if(plan?.originals.length)throw Error('Use plan_french_hooks for the French route; no extra Flow inserts');
    footagePolicy.check(candidate,x.source);
    return this.engine.transaction(()=>{
     const taskId=this.claim(r,'video');
-    return makeMediaHandoff(this.operations,{taskId,worker,mode:'video',country:decision.country,source:x.source,purpose:x.purpose,reason:x.reason,scenes:[{prompt:x.prompt,maxCredits:x.maxCredits}]});
+    return makeMediaHandoff(this.operations,{taskId,worker,mode:'video',country:decision.country,source:x.source,purpose:x.purpose,reason:x.reason,scenes:[{prompt:x.prompt,maxCredits:x.maxCredits,duration:x.duration}],totalCreditCap:Math.max(x.maxCredits,20)});
    });
   }
   if(a.action==='start_video'){
-   if(plan?.originals.length){french.validate(plan.originals,a.frenchHooks||[],this.operations.folder(r),fileHash);if(a.angles?.some(x=>x.flowInsert))throw Error('French hook plan already reserves Flow budget');}
+   if(plan?.originals.length){french.validate(plan.originals,a.frenchHooks||[],this.operations.folder(r),fileHash);}
    else if(a.frenchHooks?.length)throw Error('No French originals registered');
    const angles=plan?versions.prepare(plan,a.angles||[],this.operations.folder(r),fileHash):z.array(angle).length(2).parse(a.angles);
    footagePolicy.validate(candidate,angles);
-   for(const a0 of angles)if(a0.flowInsert)this.probeFile(a0.flowInsert.file);
+   for(const a0 of angles)for(const x of footagePolicy.inserts(a0))this.probeFile(x.file);
    if(angles.length)preflight(angles,this.probeFile);
    this.engine.transaction(()=>{job=this.create(r,'video','default',{angles,originals:plan?.originals||[],...(plan?.originals.length?{frenchHooks:a.frenchHooks}:{}),saturation:decision});});
    if(!job.existing)this.startBackground(job.jobId,()=>this.video(job.jobId));

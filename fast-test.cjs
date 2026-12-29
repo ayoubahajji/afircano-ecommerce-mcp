@@ -91,6 +91,7 @@ async function main(){
    const seq=fp.compose({footage,flowInsert:{file:synthetic,purpose,reason:'Test'}},tmp);
    assert.equal(seq.footage.length,4);const i=purpose==='stronger_hook'?0:1;assert.equal(seq.footage[i],synthetic);assert.deepEqual(seq.footageRanges.slice(i,i+2),[{in:0,duration:2.5},{in:2.5,duration:2.5}]);
   }
+  const multi=fp.compose({footage,flowInserts:[{file:synthetic,purpose:'stronger_hook',duration:8,reason:'Fixture only'},{file:synthetic,purpose:'missing_insert',duration:6,reason:'Fixture only'}]});assert.equal(multi.footageRanges.filter(Boolean).reduce((n,r)=>n+r.duration,0),14);
   console.log('PASS five-second insert represented as native Cutline source ranges, no intermediary edits');
   const startVideo={action:'start_video',candidateId:cid,angles:[{source,angle:'Frustration',hook:'Le tissu résiste ?',script:'Découvrez un geste pratique pour votre quotidien.',cta:'Découvrez le produit',footage:[footage[0]],rightsNote:'Synthetic fixture'},{source,angle:'Rapidité',hook:'Terminé en un geste',script:'Préparez votre journée autrement. Regardez cette démonstration.',cta:'Commandez maintenant',footage:[footage[1]],rightsNote:'Synthetic fixture'}]};
   for(const bad of [{...source,origin:'supplier'},{...source,adUrl:'https://www.facebook.com/ads/library/?id=888'}]){

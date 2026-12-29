@@ -1,4 +1,4 @@
-# AFIRCANO E-commerce MCP v0.9.5
+# AFIRCANO E-commerce MCP v0.9.6
 
 Open-source MCP-first workflow for cash-on-delivery e-commerce. Codex provides research and creative judgment, while local code handles repeatable sourcing checks, unit economics, state, video planning, asset optimization and page construction.
 
@@ -36,7 +36,7 @@ Restart Codex. Ask it to run workflow_run with a product link. The default inter
 6. media_run(start_images): returns four ChatGPT Images prompts and exact product reference. Generate hero, benefits, use and offer via the host image generator. Import local files via media_run(import_images) for WebP conversion.
 7. Create the product and native YouCan page via advanced(youcan_run) or the standalone tool below. Verify price, checkout binding and mobile preview. Publish only when explicitly requested.
 
-## French creative refresh (v0.9.5)
+## French creative refresh (v0.9.6)
 After registering exact, authorized French footage with `media_run(footage, versions)`, optionally set `hookDescription` and `hookSeconds` (3–5, default 3) for the observed opening. `media_run(plan_french_hooks, candidateId)` returns a saved, capped Google Flow batch with one scene per French original, reference stills and the same truthful hook concept. Use the connected Flow MCP once, wait for files and inspect. Call `start_video` with `frenchHooks: [{adUrl, file, reviewNote}]` and only the missing angle briefs. Two French sources need two hook refreshes, one French source needs one refresh + one new French angle; English-only needs two French angles. Flow quota is capped at 20 credits across the revision; no automatic retry. Cutline MCP creates an editable base video plus a muted opening overlay, checks the native project and exports after review. The new render does not copy incidental container metadata; explicit attribution and source hashes are retained in a provenance sidecar. The original file is never overwritten. Actual output QA remains necessary. Use only authorized media/audio; do not remove watermarks or use metadata changes to misrepresent provenance. Destination saturation remains diagnostic: metadata removal and hook variation do not guarantee lower CPM.
 
 ## Configuration and integrations
@@ -66,4 +66,8 @@ Tests use synthetic fixture assets, mocked media providers and real local conver
 
 MIT. See bundled third-party notices in vendor/cutline-runtime.
 
-YouCan v0.2: use `youcan_run(upload_start)` with draft and four local images, or `start` with hosted images. Do not stop after upload. Follow `next` through actual product/variant price readback and native Pages checkout verification. `DONE` distinguishes hidden drafts from published pages. Never create a duplicate when an existing page points to another product; report the exact conflict.
+YouCan v0.3: use `youcan_run(upload_start)` with draft and four local images, or `start` with hosted images. Do not stop after upload. Follow `next` through actual product/variant price readback and native Pages checkout verification. `DONE` distinguishes hidden drafts from published pages. Never create a duplicate when an existing page points to another product; report the exact conflict.
+
+## User-directed execution and test mode (v0.9.6)
+AFIRCANO is a toolbox, not a mandatory sequential checklist. A specific user request takes precedence over creative and sourcing defaults. If asked to make/edit a hook, generate more footage, support a product already owned/on a landing page, or change a voice, use the connected Flow, Google Voice and Cutline MCPs directly rather than requiring an Alibaba match, eligible candidate, queued task, saturation research, or two angles. All actual video editing remains Cutline MCP. Use exact product references and truthful claims. Flow's five-second default, one-insert preference and default quota budget apply only to unattended planning; user-requested clips can be multiple and model-supported longer durations with available included credit quote caps. Do not retry uncertain jobs, buy credits, spend ad budget or bypass provider permissions.
+When the seller asks to test a product, use `youcan_run(upload_start/start)` with `publish:true` (default). Save first, verify product/variant price and checkout binding, then automatically activate product with `track_inventory:false`, publish the native Pages landing page, and verify both live. No inventory quantity entry or stock-tracking gate. Use `activate_test` with existing saved job ID to reuse hidden drafts without duplicates. Only explicitly requested drafts use `publish:false`. An exact product-ID conflict remains a real blocker. Do not submit orders or launch paid advertising just because a page is published.

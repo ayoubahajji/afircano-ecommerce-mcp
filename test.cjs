@@ -123,9 +123,9 @@ async function main(){
  const ih=makeMediaHandoff(ops,{taskId:landingTask.taskId,worker:'landing-agent',mode:'images',referenceImage:fakeImage,scenes:['Hero','Benefits','Use','Offer'].map(prompt=>({prompt}))});assert.equal(ih.tool,'image_gen.imagegen');assert.equal(ih.calls.length,4);assert(ih.calls.every(x=>x.referenced_image_paths[0]===fakeImage));
  const source={origin:'facebook_ad_library',adUrl:fixture.ads[0].url,reviewNote:'Synthetic exact-product ad review'};
  const vh={source,purpose:'stronger_hook',reason:'Synthetic missing opener',taskId:task.taskId,worker:'video-agent',mode:'video',totalCreditCap:20,scenes:[{prompt:'Moving footage A',maxCredits:20}]};
- assert.throws(()=>makeMediaHandoff(ops,{...vh,scenes:[...vh.scenes,...vh.scenes]}),/one Flow/);
- assert.throws(()=>makeMediaHandoff(ops,{...vh,scenes:[{...vh.scenes[0],duration:8}]}),/5-second/);
- const one=makeMediaHandoff(ops,vh);assert.equal(one.totalMaximumCredits,20);assert.equal(one.args.scenes[0].duration,5);assert.equal(makeMediaHandoff(ops,vh).status,'resume_existing_plan');assert.throws(()=>makeMediaHandoff(ops,{...vh,scenes:[{prompt:'Other scene',maxCredits:10}]}),/already reserved/);assert.throws(()=>makeMediaHandoff(ops,{...vh,totalCreditCap:19}),/exceeds/);assert.throws(()=>makeMediaHandoff(ops,{...vh,totalCreditCap:21}),/exceeds/);
+ assert.throws(()=>makeMediaHandoff(ops,{...vh,scenes:[...vh.scenes,...vh.scenes]}),/exceeds/);
+ assert.equal(makeMediaHandoff(ops,{...vh,scenes:[{...vh.scenes[0],duration:8}]}).args.scenes[0].duration,8);
+ const one=makeMediaHandoff(ops,vh);assert.equal(one.totalMaximumCredits,20);assert.equal(one.args.scenes[0].duration,5);assert.equal(makeMediaHandoff(ops,vh).status,'resume_existing_plan');assert.equal(makeMediaHandoff(ops,{...vh,scenes:[{prompt:'Other scene',maxCredits:10}]}).status,'plan_only');assert.equal(makeMediaHandoff(ops,{...vh,scenes:[{prompt:'Scene one',maxCredits:10,duration:8},{prompt:'Scene two',maxCredits:10,duration:6}]}).args.scenes.length,2);assert.throws(()=>makeMediaHandoff(ops,{...vh,totalCreditCap:19}),/exceeds/);assert.equal(makeMediaHandoff(ops,{...vh,totalCreditCap:30}).totalMaximumCredits,20);
  const scripts=[{angle:'Usage simple',script:'Regardez ce geste pratique pour votre quotidien.'},{angle:'Temps perdu',script:'Terminé les longues minutes, découvrez une nouvelle façon.'}];
  assert.throws(()=>verifyScripts([{angle:'A',script:'100 FCFA'},scripts[1]]),/price-free/);
  const mockVoice=path.join(dir,'mock-voice.wav');fs.writeFileSync(mockVoice,'test only');
@@ -153,7 +153,7 @@ async function main(){
  await client.connect(transport);
  const tools=await client.listTools();assert.equal(tools.tools.length,26);
  async function call(name,arguments_){const r=await client.callTool({name,arguments:arguments_});assert(!r.isError,r.content?.[0]?.text);return r.structuredContent;}
- assert.equal((await call('integrations',{workflow:'video'})).version,'0.9.5');
+ assert.equal((await call('integrations',{workflow:'video'})).version,'0.9.6');
  assert.equal((await call('weight_check',{supplierUrl:fixture.supplierUrl,packedGramsPerPiece:400})).status,'REJECTED');
  assert.equal((await call('alibaba_source',{action:'search',products:[sourcingProduct]})).status,'SEARCH_REQUIRED');
  assert.equal((await call('alibaba_source',{action:'evaluate',products:[{...sourcingProduct,offers:[sourcingOffer]}]})).results[0].bestOffer.markets.TD.suggestedPrice,22000);

@@ -4,7 +4,7 @@ const {z,str}=require('./schema.cjs');
 const {adId,ageDays,policy}=require('./core.cjs');
 const source=z.object({adUrl:z.string().url().optional(),origin:z.enum(['facebook_ad_library','owned','supplier','licensed']),reviewNote:str,fallbackReason:str.optional()}).strict();
 const purpose=z.enum(['stronger_hook','missing_insert']);
-const insert=z.object({file:z.string().refine(path.isAbsolute),purpose,reason:str}).strict();
+const insert=z.object({file:z.string().refine(path.isAbsolute),purpose,reason:str,duration:z.number().min(0.5).max(15).default(5)}).strict();
 function ads(c){
  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  return (c.ads||[]).filter(a=>adId(a.url)&&a.exactProduct&&a.video&&a.active&&ageDays(a.launchDate,day)>=0&&ageDays(a.launchDate,day)<policy.freshAdDaysExclusive&&a.evidence?.attestedBy&&a.evidence.note&&ageDays(a.evidence.checkedOn,day)>=0&&ageDays(a.evidence.checkedOn,day)<=30).sort((a,b)=>b.launchDate.localeCompare(a.launchDate));
@@ -31,19 +31,18 @@ function check(c,s){
  return v;
 }
 function validate(c,angles){
- if(angles.filter(a=>a.flowInsert).length>1)throw Error('Only one optional Flow insert across the two angles');
  for(const a of angles){
   check(c,a.source);
   if(!a.rightsNote?.trim()||!a.footage?.length)throw Error('Real product footage and documented usage rights required');
-  if(a.flowInsert){
-   const extra=insert.parse(a.flowInsert);
+  for(const extra of inserts(a).map(x=>insert.parse(x))){
    if(angles.some(b=>b.footage.some(f=>path.resolve(f)===extra.file)))throw Error('Flow cannot substitute for real product footage');
   }
  }
 }
+function inserts(a){return [...(a.flowInsert?[a.flowInsert]:[]),...(a.flowInserts||[])];}
 function compose(a){
  const footage=[...a.footage],footageRanges=a.footageRanges?[...a.footageRanges]:footage.map(()=>null);
- if(a.flowInsert){const extra=a.flowInsert,i=extra.purpose==='stronger_hook'?0:1;footage.splice(i,0,extra.file,extra.file);footageRanges.splice(i,0,{in:0,duration:2.5},{in:2.5,duration:2.5});}
+ let opening=0,after=1;for(const extra of inserts(a)){const i=extra.purpose==='stronger_hook'?opening:Math.min(footage.length,opening+after),ranges=[];for(let t=0;t<(extra.duration||5)-.001;t+=2.5)ranges.push({in:t,duration:Math.min(2.5,(extra.duration||5)-t)});footage.splice(i,0,...ranges.map(()=>extra.file));footageRanges.splice(i,0,...ranges);if(extra.purpose==='stronger_hook')opening+=ranges.length;else after+=ranges.length;}
  return {footage,...(footageRanges.some(Boolean)?{footageRanges}:{})};
 }
-module.exports={source,purpose,insert,lookup,check,validate,compose};
+module.exports={source,purpose,insert,lookup,check,validate,compose,inserts};

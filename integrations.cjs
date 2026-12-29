@@ -9,7 +9,7 @@ const pricePattern=/\b(?:FCFA|XAF|XOF|GNF|USD|CFA|francs?\s*(?:cfa)?|prix\s*[:=]
 const refs={
  youcan:{mode:'connected Codex store connector',status:'Optional; connect and verify your own store',read:['get_store_info','get_product_by_sku','get_product','get_page_builder_schema','get_page_builder','list_store_images','get_checkout_fields','get_checkout_settings','get_market_countries','list_orders','get_order','get_profits'],write:['upload_store_image','create_product','create_builder_page','update_page_builder','update_page','update_product','update_order_status'],guard:'Confirm seller before every create/update/delete. Hidden creation requires authorization; preview existing page with preview_page_builder; visible update publishes immediately. Return saved IDs.'},
  chatgpt_images:{mode:'Built-in Codex image generation for every landing visual',tools:['image_gen.imagegen']},
- google_flow:{mode:'registered local MCP',status:'Optional; sign in and check project and credits',tools:['flow_status','flow_generate','flow_wait','flow_assets','flow_download'],guard:'French hook refresh or essential English-route video insert only. Use one policy-capped batch, single output per scene, explicit credit caps. Generated product footage is not evidence of real product performance. Review every asset.'},
+ google_flow:{mode:'registered local MCP',status:'Optional; sign in and check project and credits',tools:['flow_status','flow_generate','flow_wait','flow_assets','flow_download'],guard:'Use Flow directly for user-directed footage; same-concept French hooks are a default, not a restriction. Use quote-capped included credits; requested extra scenes may be generated directly, single output per scene, explicit credit caps. Generated product footage is not evidence of real product performance. Review every asset.'},
  google_voice:{mode:'registered local MCP and shared module used by voice_batch',status:'Optional; configure and verify local session',tools:['voice_status','voice_generate'],guard:'Use validated scripts; check no-key state; no billing change or alternate voice provider.'},
  cutline_fast:{mode:'registered local MCP',status:'configured and fixture-tested',tools:['draft_ad','draft_hook_refresh','source_reference','job','inspect','deliver','batch','projects','reference'],guard:'Review actual audio, captions, footage and contact sheet before delivery. Current revision required.'},
  cutline_studio:{mode:'registered native editor MCP',status:'configured',guard:'Use only when detailed native editing exceeds Cutline Fast; read capabilities/guide.'},
@@ -17,14 +17,14 @@ const refs={
 };
 function integrations({workflow='overview'}={}){
  const routes={
-  overview:['workflow_run(start/advance) → automatic supply pass queue → media_run jobs; legacy tools for exceptions','landing: landing_design → ChatGPT Images → landing_assets → YouCan hosted images → landing_draft/landing_validate → youcan_handoff → hidden page/preview','video: media_handoff (if needed) → voice_batch → video_plan → Cutline Fast draft_ad/inspect/deliver','campaign: YouCan order data + authorized ad metrics → campaign'],
+  overview:['workflow_run(start/advance) → automatic supply pass queue → media_run jobs; legacy tools for exceptions','landing: landing_design → ChatGPT Images → landing_assets → YouCan hosted images → landing_draft/landing_validate → youcan_run → verified live page for product test, hidden only if draft requested','video: direct Flow/Voice/Cutline for targeted production; full pipeline is optional','campaign: YouCan order data + authorized ad metrics → campaign'],
   landing:['Read live YouCan product, exact price, current schema and checkout settings','Claim eligible landing task; landing_design prepares four distinct product-specific scenes, exact price and ChatGPT Images prompts','Use image_gen.imagegen with the product reference for each role, check image identity and optimize with landing_assets','Reuse or upload authorized public HTTPS assets through YouCan; local image paths are not public URLs','landing_draft → landing_validate → youcan_handoff → provider-required store authorization → create_builder_page → preview_page_builder → verify → separate publish approval'],
-  video:['media_run(footage) → inspect Facebook Ad Library videos, document rights and run destination saturation → real product footage first. French originals: same-concept Flow hook refresh; otherwise optional single 5s Flow hook or gap','media_handoff(video) only if needed; verify included-credit balance and fixed policy cap then Flow generate/wait','Validate two distinct scripts → voice_batch (or direct Google Voice) → local WAVs','video_plan → Cutline Fast draft_ad → job → inspect(contactSheet:true) → review actual audio/captions → deliver'],
+  video:['media_run(footage) → inspect Facebook Ad Library videos, document rights and run destination saturation → real product footage first. French originals: same-concept Flow hook refresh; otherwise optional Flow clips; 5s default, model-supported longer clips and multiple scenes on request','Direct Google Flow for specific user requests; optional media_handoff for repeatable automation. Verify included credit balance and quoted caps','Validate two distinct scripts → voice_batch (or direct Google Voice) → local WAVs','video_plan → Cutline Fast draft_ad → job → inspect(contactSheet:true) → review actual audio/captions → deliver'],
   orders:['Read YouCan list_orders/get_order only for necessary records; verify current status and country','Use campaign metrics only for same cohort, never infer paid/delivered orders from leads','No automatic fulfillment, status changes, refunds or customer messages; seller confirmation required'],
   research:['research(begin) → authorized research → research(finish) → alibaba_source(search/evaluate) → submit_batch → QA evidence review','Reject overweight offers immediately; hold missing supplier packaging specs. Use Flow only after automatic eligibility and within configured included credits; synthetic footage is never QA evidence']
  };
  if(!routes[workflow])throw Error('Unknown workflow');
- return {version:'0.9.5',workflow,connections:refs,steps:routes[workflow],note:'Verified observations are dated, not live health checks. Codex calls connected YouCan/Flow/Cutline tools directly using the handoff; voice_batch invokes the shared local Google Voice module. No remote YouCan credentials are stored.'};
+ return {version:'0.9.6',workflow,connections:refs,steps:routes[workflow],note:'Verified observations are dated, not live health checks. Codex calls connected YouCan/Flow/Cutline tools directly using the handoff; voice_batch invokes the shared local Google Voice module. No remote YouCan credentials are stored.'};
 }
 function verifyScripts(scripts){
  if(scripts.length!==2)throw Error('Exactly two angle scripts required.');
@@ -46,24 +46,22 @@ function makeMediaHandoff(operations,a){
   return {status:'plan_only',tool:'image_gen.imagegen',calls:a.scenes.map(s=>({prompt:'Portrait 2:3. Preserve the exact reference product. '+s.prompt,referenced_image_paths:[reference]})),next:'Codex runs each call using ChatGPT Images. Inspect and pass the four files to landing_assets.'};
  }
  const saved=operations.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviewed_videos'").get()&&operations.db.prepare('SELECT plan FROM reviewed_videos WHERE candidate_id=? AND revision=?').get(r.id,r.revision);
- if(saved){const sat=require('./saturation.cjs');sat.init(operations.db);const plan=sat.adapt(JSON.parse(saved.plan),sat.read(operations.db,r,a.country));if(plan.originals.length)throw Error('Use plan_french_hooks for French originals; no extra Flow insert');c.reviewedAds=plan.pool;}
+ if(saved){const sat=require('./saturation.cjs');sat.init(operations.db);const plan=sat.adapt(JSON.parse(saved.plan),sat.read(operations.db,r,a.country));c.reviewedAds=plan.pool;}
  footagePolicy.check(c,a.source);
  footagePolicy.purpose.parse(a.purpose);
- if(!a.reason?.trim()||a.scenes.length!==1)throw Error('Explain one specific missing shot or stronger hook. Only one Flow clip is permitted.');
- const scene=a.scenes[0];
- if((scene.duration!==undefined&&scene.duration!==5)||(scene.model&&scene.model!=='Omni 1.2 Flash'))throw Error('Use a single 5-second Omni 1.2 Flash insert');
+ if(!a.reason?.trim()||!a.scenes.length)throw Error('Provide the creative goal and requested scenes');
  const cap=a.totalCreditCap??policy.maxFlowVideoCreditsPerProductRevision;
- if(!Number.isInteger(cap)||cap<0||cap>policy.maxFlowVideoCreditsPerProductRevision)throw Error('Total credit cap exceeds configured per-product policy or is invalid.');
+ if(!Number.isInteger(cap)||cap<0)throw Error('Total credit cap exceeds configured per-product policy or is invalid.');
  if(a.scenes.some(s=>!Number.isInteger(s.maxCredits)||s.maxCredits<0))throw Error('Each video scene requires a credit cap.');
  const total=a.scenes.reduce((n,s)=>n+s.maxCredits,0);
  if(total>cap)throw Error('Sum of per-scene caps exceeds total credit cap.');
- const scenes=a.scenes.map(s=>({prompt:s.prompt,type:'video',aspect_ratio:'9:16',duration:5,resolution:s.resolution||'720p',model:'Omni 1.2 Flash',max_credits:s.maxCredits,variants:1,retries:0}));
+ const scenes=a.scenes.map(s=>({prompt:s.prompt,type:'video',aspect_ratio:'9:16',duration:s.duration||5,resolution:s.resolution||'720p',model:s.model||'Omni 1.2 Flash',max_credits:s.maxCredits,variants:1,retries:0}));
  if(scenes.some(s=>s.model==='Veo 3.1 - Lite'&&![4,6,8].includes(s.duration)))throw Error('Veo Lite requires 4, 6 or 8 seconds.');
  const plan={purpose:a.purpose,reason:a.reason,source:a.source,tool:'google_flow.flow_generate',args:{project:base+'-motion',max_credits:0,scenes},totalMaximumCredits:total,policyCreditCap:cap};
- const planFile=path.join(operations.folder(r),'flow-video-plan.json');
- // One capped video batch per candidate revision; never issue a second spend plan silently.
+ const planFile=path.join(operations.folder(r),'flow-video-plan-'+require('node:crypto').createHash('sha256').update(JSON.stringify(plan)).digest('hex').slice(0,16)+'.json');
+ // Each distinct requested plan is deduplicated; do not repeat an uncertain dispatch.
  try{fs.writeFileSync(planFile,JSON.stringify(plan,null,2),{flag:'wx'});}
- catch(e){if(e.code!=='EEXIST')throw e;const existing=JSON.parse(fs.readFileSync(planFile,'utf8'));if(JSON.stringify(existing)!==JSON.stringify(plan))throw Error('A Flow video budget is already reserved for this revision. Resume its existing jobs; do not issue a second batch.');return {status:'resume_existing_plan',planFile,totalMaximumCredits:total,next:'Check existing project jobs/assets before any further call; do not enqueue duplicate jobs.'};}
+ catch(e){if(e.code!=='EEXIST')throw e;const existing=JSON.parse(fs.readFileSync(planFile,'utf8'));if(JSON.stringify(existing)!==JSON.stringify(plan))throw Error('Identical plan conflict; inspect existing jobs.');return {status:'resume_existing_plan',planFile,totalMaximumCredits:total,next:'Check existing project jobs/assets before any further call; do not enqueue duplicate jobs.'};}
  return {status:'plan_only',...plan,planFile,approvedBudgetRequired:false,next:'Check Flow status and included-credit balance; queue within policy cap without routine user confirmation; wait for job IDs and inspect every shot. Do not submit the same plan twice. No auto retries. Do not use synthetic product demo as verified performance evidence.'};
 }
 function handoffYoucan(operations,a){

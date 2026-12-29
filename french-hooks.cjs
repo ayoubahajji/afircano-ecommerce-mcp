@@ -9,7 +9,6 @@ function cut(v){return v.hookSeconds||3;}
 function checked(v,hash){if(hash(v.file)!==v.sha256)throw Error('Reviewed source changed');const p=info(v.file);if(p.duration<=cut(v)+0.5)throw Error('French video needs real body after hook; review hookSeconds');return p;}
 async function plan(versions,root,hash,cutline){
  if(!versions.length)throw Error('No reviewed French originals; use the English/new angle route');
- if(fs.existsSync(path.join(root,'flow-video-plan.json')))throw Error('A Flow insert budget was already reserved for this revision; reconcile existing plan');
  const file=path.join(root,'french-hooks-plan.json'),sources=versions.map(v=>({adUrl:v.adUrl,sha256:v.sha256,seconds:cut(v),description:v.hookDescription||v.reviewNote}));
  if(fs.existsSync(file)){const saved=JSON.parse(fs.readFileSync(file));if(JSON.stringify(saved.sources)!==JSON.stringify(sources))throw Error('Existing French hook plan differs; do not generate twice');return {...saved,status:'resume_existing_plan',planFile:file,next:'Find saved Flow job IDs/assets before dispatching anything again.'};}
  const cap=Math.floor(policy.maxFlowVideoCreditsPerProductRevision/versions.length);if(cap<1)throw Error('No included Flow budget available');

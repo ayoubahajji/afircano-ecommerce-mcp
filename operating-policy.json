@@ -53,7 +53,9 @@
     ],
     "requireCityRestriction": true,
     "requireRealBackendPrice": true,
-    "publishRequiresSeparateOwnerAuthorization": true
+    "publishRequiresSeparateOwnerAuthorization": true,
+    "testWorkflow": "Publish verified product and page with track_inventory false for authorized product test; explicit draft remains hidden",
+    "authorizedTestIncludesPublication": true
   },
   "cities": {
     "TD": "N'Djamena",
@@ -66,7 +68,10 @@
     "flowVideoDefault": false,
     "frenchHookRefresh": true,
     "editingEngine": "cutline_mcp_only",
-    "frenchHookReplacementSeconds": [3, 5],
+    "frenchHookReplacementSeconds": [
+      3,
+      5
+    ],
     "preserveAuthorizedFrenchAudioAndBody": true,
     "flowInsertSeconds": 5,
     "maxFlowInsertsPerRevision": 1,
@@ -87,6 +92,8 @@
     "pricesInVoiceOrCaption": false,
     "noTemplatesBordersCardsOrStaticImages": true,
     "sourceRights": "Use supplied, licensed, authorized, or original footage; competitor ads are research references, not blanket permission to reuse.",
-    "cta": "Country-neutral, price-free, truthful CTA over moving product footage."
-  }
+    "cta": "Country-neutral, price-free, truthful CTA over moving product footage.",
+    "flowLimitsAdvisory": true
+  },
+  "workflowMode": "Direct user instructions override advisory defaults; provider permissions remain required"
 }
