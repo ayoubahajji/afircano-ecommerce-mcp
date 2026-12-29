@@ -6,6 +6,9 @@ const footagePolicy=require('./footage.cjs');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{spawnSync}=require('node:child_process');
 const {z,req,str}=require('./schema.cjs');
 const {qa,currentEligibility}=require('./core.cjs');
+const {ops}=require('./operations.cjs');
+const marketNames={TD:'Tchad',BF:'Burkina Faso',CI:'Côte d’Ivoire',ML:'Mali'};
+const defaultLandingMarkets=['TD','BF','CI'];
 const {design,assets,validateDraft}=require('./landing.cjs');
 const {verifyScripts,handoffYoucan,makeMediaHandoff}=require('./integrations.cjs');
 const {Client}=req('@modelcontextprotocol/sdk/client/index.js'),{StdioClientTransport}=req('@modelcontextprotocol/sdk/client/stdio.js');
@@ -15,7 +18,8 @@ const worker='workflow:auto-media';
 const angle=z.object({source:footagePolicy.source,flowInsert:footagePolicy.insert.optional(),flowInserts:z.array(footagePolicy.insert).max(12).optional(),angle:str,hook:str,script:z.string().trim().min(1).max(3000),cta:str,footage:z.array(local).min(1).max(100),rightsNote:str.optional(),musicFile:local.optional()}).strict();
 const imageInput=z.object({country:country.default('TD'),referenceImage:local,productIdentity:z.string().trim().min(1).max(1500),hook:z.string().trim().min(1).max(180),benefits:z.array(z.string().trim().min(1).max(180)).min(2).max(5),steps:z.array(z.string().trim().min(1).max(180)).min(2).max(5),palette:z.enum(['navy-red','turquoise-orange','gold']).default('turquoise-orange')}).strict();
 const landingInput=z.object({country:country.default('TD'),productId:uuid,slug:z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),name:str,images:z.object({hero:url,benefits:url,use:url,offer:url}).strict(),faq:z.array(z.object({question:str,answer:str}).strict()).min(1).max(8),hook:str,accentColor:z.string().regex(/^#[a-fA-F0-9]{6}$/).optional()}).strict();
-const fields={country:country.optional(),survey:sat.survey.optional(),storeName:str.optional(),versions:z.array(versions.version).max(30).optional(),flowRequest:z.object({source:footagePolicy.source,purpose:footagePolicy.purpose,reason:str,prompt:str,maxCredits:z.number().int().positive().max(200),duration:z.number().int().min(3).max(15).optional()}).strict().optional(),action:z.enum(['footage','saturation','plan_french_hooks','plan_insert','start_video','start_images','import_images','prepare_landing','status','resume','review_video','finish_video']),candidateId:uuid.optional(),jobId:uuid.optional(),frenchHooks:z.array(french.hookFile).max(2).optional(),angles:z.array(angle.partial({source:true,rightsNote:true,footage:true})).max(2).optional(),generatedImages:z.object(Object.fromEntries(roles.map(k=>[k,local]))).strict().optional(),imageBrief:imageInput.optional(),landing:landingInput.optional(),reviewNote:str.optional(),reviewed:z.literal(true).optional(),waitSeconds:z.number().int().min(0).max(20).default(0)};
+const landingBatchInput=z.object({baseSlug:z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).min(3).max(96),name:z.string().trim().min(3).max(60).optional(),faq:z.array(z.object({question:str,answer:str})).max(8).default([]),publish:z.boolean().default(true),countries:z.array(country).min(1).max(4).refine(v=>new Set(v).size===v.length,'Distinct countries required').default(defaultLandingMarkets),slugs:z.partialRecord(country,z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).min(3).max(100)).optional()}).strict();
+const fields={landingBatch:landingBatchInput.optional(),country:country.optional(),survey:sat.survey.optional(),storeName:str.optional(),versions:z.array(versions.version).max(30).optional(),flowRequest:z.object({source:footagePolicy.source,purpose:footagePolicy.purpose,reason:str,prompt:str,maxCredits:z.number().int().positive().max(200),duration:z.number().int().min(3).max(15).optional()}).strict().optional(),action:z.enum(['footage','saturation','plan_french_hooks','plan_insert','start_video','start_images','start_landings','import_images','prepare_landing','status','resume','review_video','finish_video']),candidateId:uuid.optional(),jobId:uuid.optional(),frenchHooks:z.array(french.hookFile).max(2).optional(),angles:z.array(angle.partial({source:true,rightsNote:true,footage:true})).max(2).optional(),generatedImages:z.object(Object.fromEntries(roles.map(k=>[k,local]))).strict().optional(),imageBrief:imageInput.optional(),landing:landingInput.optional(),reviewNote:str.optional(),reviewed:z.literal(true).optional(),waitSeconds:z.number().int().min(0).max(20).default(0)};
 const now=()=>new Date().toISOString(),sleep=ms=>new Promise(r=>setTimeout(r,ms)),json=JSON.stringify,parse=JSON.parse;
 const digest=o=>crypto.createHash('sha256').update(json(o)).digest('hex');
 function fileHash(f){const h=crypto.createHash('sha256'),fd=fs.openSync(file(f),'r'),buf=Buffer.allocUnsafe(1024*1024);try{let n;while((n=fs.readSync(fd,buf,0,buf.length,null))>0)h.update(buf.subarray(0,n));return h.digest('hex');}finally{fs.closeSync(fd);}}
@@ -198,6 +202,30 @@ class MediaRun{
   const next={AWAITING_CHATGPT_IMAGES:'Codex: use built-in ChatGPT Images once per missing role. Pass referenced_image_paths and prompt = common + role text. Save four separate files, then call import_images with jobId and generatedImages by role. No Flow or API fallback.',RUNNING:'Work continues in MCP; check status later (no provider polling needed).',INTERRUPTED:'Process ended while work may have executed. Inspect saved provider IDs/files; do not retry.',BLOCKED:'Inspect issue and saved provider IDs; no automatic regeneration.',REVIEW_DRAFTS:'Codex: review contact sheets, actual narration and saved timeline; then call review_video with actual review note. No owner approval.',REVIEW_EXPORTS:'Codex: inspect actual exported videos/audio; finish_video only after visual and audio QA.',REVIEW_IMAGES:'Codex: inspect four optimized images for exact product, French text and price; upload through authorized YouCan tools; prepare_landing once URLs are known.',LANDING_READY:'Use the saved hidden payload through authorized YouCan connector, verify backend and mobile checkout/preview. Not published.',DONE:'Verified exports complete. Deliver the files; no additional engine or owner approval. Technical QA does not establish a license or publish an ad.'};
   return {jobId:id,candidateId:r.candidate_id,revision:r.revision,kind:r.kind,status,stage:r.stage,...(status==='AWAITING_CHATGPT_IMAGES'?{generation:d.generation}:{}),...(d.input?.saturation?{saturation:d.input.saturation}:{}),...(d.exports?.some(v=>v.mode==='french_hook_refresh')?{refreshedFrench:d.exports.filter(v=>v.mode==='french_hook_refresh').map(v=>v.file)}:{}),...(d.error?{error:d.error}:{}),...(d.briefFile?{briefFile:d.briefFile,price:d.price}:{}),...(d.flowJobId?{flowJobId:d.flowJobId}:{}),...(d.flowFiles?{flowFiles:d.flowFiles}:{}),...(d.images?{images:d.images,assetsManifest:d.assetsManifest}:{}),...(d.voices?{voices:d.voices}:{}),...(d.drafts?{drafts:d.drafts}:{}),...(d.exports?{exports:d.exports}:{}),...(d.landing?{landing:d.landing}:{}),next:next[status]};
  }
+ startLandings(r,a){
+  if(!a.imageBrief||!a.landingBatch)throw Error('imageBrief and landingBatch required');
+  file(a.imageBrief.referenceImage);
+  const c=parse(r.payload),q=qa(c),b=a.landingBatch,name=b.name||c.name.slice(0,60),quantity=c.piecesPerOffer,offerLabel='Lot de '+quantity+' '+(quantity===1?'pièce':'pièces');
+  const markets=b.countries.map(country=>({country,slug:b.slugs?.[country]||b.baseSlug+'-'+country.toLowerCase(),price:q.pricing.markets[country]?.price,currency:q.pricing.markets[country]?.currency}));
+  if(markets.some(m=>!Number.isInteger(m.price)||m.price<=0)||new Set(markets.map(m=>m.slug)).size!==markets.length)throw Error('Each country requires a valid price and a unique product/page slug');
+  // Persist the batch identity so repeat calls resume the same country jobs and cannot silently create another set of product URLs.
+  this.db.exec('CREATE TABLE IF NOT EXISTS landing_batch_plans(candidate_id TEXT,revision INTEGER,fingerprint TEXT,PRIMARY KEY(candidate_id,revision))');
+  const fingerprint=digest({markets,name,offerLabel,faq:b.faq,hook:a.imageBrief.hook,publish:b.publish});
+  const previous=this.db.prepare('SELECT fingerprint FROM landing_batch_plans WHERE candidate_id=? AND revision=?').get(r.id,r.revision);
+  if(previous&&previous.fingerprint!==fingerprint)throw Error('A different landing batch already exists for this revision. Resume its original brief and slugs.');
+  this.db.prepare('INSERT OR IGNORE INTO landing_batch_plans VALUES(?,?,?)').run(r.id,r.revision,fingerprint);
+  const result=[];let sharedGeneration;
+  for(const m of markets){
+   const input={...a.imageBrief,country:m.country};
+   let job;this.engine.transaction(()=>{job=this.create(r,'images',m.country,input);});
+   if(!job.existing){try{this.images(job.jobId);}catch(e){const j=this.row(job.jobId);this.update(j.id,'BLOCKED',j.stage,{...parse(j.payload),error:e.message});}}
+   const status=this.summary(job.jobId),g=status.generation;
+   if(g&&!sharedGeneration)sharedGeneration={tool:g.tool,referenced_image_paths:g.referenced_image_paths,common:g.common,roles:{benefits:g.roles.benefits+' Do not show any price, currency, country or city.',use:g.roles.use+' Do not show any price, currency, country or city.'}};
+   const draft={name,slug:m.slug,price:m.price,country:m.country,offerLabel,hook:a.imageBrief.hook,faq:b.faq,publish:b.publish};
+   result.push({...m,market:marketNames[m.country],city:ops.cities[m.country],imageJobId:job.jobId,status:status.status,draft, ...(g?{pricedRoles:{hero:g.roles.hero,offer:g.roles.offer}}:{}),...(status.images?{files:status.images,afterVisualQA:{action:'upload_start',draft,files:status.images}}:{}),...(status.error?{error:status.error}:{})});
+  }
+  return {candidateId:r.id,revision:r.revision,countryCount:result.length,markets:result,...(sharedGeneration?{sharedGeneration}:{}),imageGenerationBudget:2+2*result.length,next:'Generate shared price-free benefits and use once (only reuse if identical and country-neutral). Generate each market hero and offer using its pricedRoles and common prompt. Import four files per imageJobId, inspect price and product at phone width, then resume start_landings. Follow each afterVisualQA via youcan_run through verified product/variant price, distinct page and correct checkout. Reuse existing exact market slugs; verify destination/city settings and do not claim publication without live readback. Only publish when an authorized product test/launch was requested.'};
+ }
  async run(input){
   const a=z.object(fields).strict().parse(input);
   if(a.action==='import_images')return this.importImages(a.jobId,a.generatedImages);
@@ -222,6 +250,7 @@ class MediaRun{
   }
   if(!a.candidateId)throw Error('candidateId required');
   const r=this.assertCurrent(a.candidateId);let job;
+  if(a.action==='start_landings')return this.startLandings(r,a);
   const candidate=parse(r.payload);
   const saved=this.db.prepare('SELECT plan FROM reviewed_videos WHERE candidate_id=? AND revision=?').get(r.id,r.revision);
   if(a.survey&&a.action!=='saturation')throw Error('Use saturation for survey data');

@@ -153,7 +153,7 @@ async function main(){
  await client.connect(transport);
  const tools=await client.listTools();assert.equal(tools.tools.length,26);
  async function call(name,arguments_){const r=await client.callTool({name,arguments:arguments_});assert(!r.isError,r.content?.[0]?.text);return r.structuredContent;}
- assert.equal((await call('integrations',{workflow:'video'})).version,'0.9.7');
+ assert.equal((await call('integrations',{workflow:'video'})).version,'0.9.8');
  assert.equal((await call('weight_check',{supplierUrl:fixture.supplierUrl,packedGramsPerPiece:400})).status,'REJECTED');
  assert.equal((await call('alibaba_source',{action:'search',products:[sourcingProduct]})).status,'SEARCH_REQUIRED');
  assert.equal((await call('alibaba_source',{action:'evaluate',products:[{...sourcingProduct,offers:[sourcingOffer]}]})).results[0].bestOffer.markets.TD.suggestedPrice,22000);

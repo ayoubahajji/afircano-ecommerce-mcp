@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),assert=require('node:assert/strict'),{spawnSync}=require('node:child_process');
-const {Engine}=require('./core.cjs'),{Operations}=require('./operations.cjs'),{Workflow}=require('./workflow.cjs'),{MediaRun}=require('./media-run.cjs'),{alibabaSource}=require('./alibaba.cjs'),{req}=require('./schema.cjs');
+const {Engine,qa}=require('./core.cjs'),{Operations}=require('./operations.cjs'),{Workflow}=require('./workflow.cjs'),{MediaRun}=require('./media-run.cjs'),{alibabaSource}=require('./alibaba.cjs'),{req}=require('./schema.cjs');
 const {Client}=req('@modelcontextprotocol/sdk/client/index.js'),{StdioClientTransport}=req('@modelcontextprotocol/sdk/client/stdio.js');
 const date=new Intl.DateTimeFormat('en-CA',{timeZone:process.env.AFIRCANO_TIMEZONE||'UTC',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const ev={attestedBy:'SYNTHETIC FIXTURE ONLY',checkedOn:date,note:'Mock evidence, not actual sales/supplier facts.'};
@@ -70,6 +70,18 @@ async function main(){
   assert.equal(im.status,'AWAITING_CHATGPT_IMAGES',JSON.stringify(im));
   assert.equal(im.generation.tool,'image_gen.imagegen');
   assert.deepEqual(im.generation.referenced_image_paths,[files[0]]);
+  const batchInput={action:'start_landings',candidateId:cid,imageBrief:imageInput.imageBrief,landingBatch:{baseSlug:'fixture-product',publish:false}};
+  const batch=await media.run(batchInput);
+  assert.deepEqual(batch.markets.map(m=>m.country),['TD','BF','CI']);
+  const prices=qa(JSON.parse(engine.row(cid).payload)).pricing.markets;
+  assert.deepEqual(batch.markets.map(m=>m.price),['TD','BF','CI'].map(k=>prices[k].price));
+  assert.equal(batch.markets[0].imageJobId,im.jobId);
+  assert.equal(new Set(batch.markets.map(m=>m.draft.slug)).size,3);
+  assert.equal(batch.imageGenerationBudget,8);
+  assert(batch.markets.every(m=>m.draft.price===m.price&&m.draft.publish===false&&m.pricedRoles.hero.includes(String(m.price).replace(/\B(?=(\d{3})+(?!\d))/g,' '))));
+  assert.deepEqual((await media.run(batchInput)).markets.map(m=>m.imageJobId),batch.markets.map(m=>m.imageJobId));
+  await assert.rejects(media.run({...batchInput,landingBatch:{...batchInput.landingBatch,baseSlug:'different-fixture'}}),/different landing batch/);
+
   const generatedImages=Object.fromEntries(['hero','benefits','use','offer'].map((k,i)=>[k,files[i]]));
   const receive={action:'import_images',jobId:im.jobId,generatedImages};
   await assert.rejects(media.run(receive),/original reference/);
@@ -78,6 +90,9 @@ async function main(){
   await assert.rejects(media.run({...receive,generatedImages:{...generatedImages,use:files[1]}}),/distinct/);
   const ir=await media.run(receive);assert.equal(ir.status,'REVIEW_IMAGES');assert.equal(Object.keys(ir.images).length,4);
   assert.deepEqual((await media.run(receive)).images,ir.images);
+  const resumedBatch=await media.run(batchInput),td=resumedBatch.markets[0];
+  assert.equal(td.status,'REVIEW_IMAGES');assert.equal(td.afterVisualQA.draft.price,prices.TD.price);assert.equal(td.afterVisualQA.draft.slug,'fixture-product-td');assert.deepEqual(td.afterVisualQA.files,ir.images);assert.equal(resumedBatch.markets[1].status,'AWAITING_CHATGPT_IMAGES');
+  console.log('PASS three-country landing batch, per-market formula prices and slugs, shared neutral visuals, resumable YouCan handoff');
   assert.equal((await media.run(imageInput)).jobId,im.jobId);assert.equal(flowCount,0);
   const landing=await media.run({action:'prepare_landing',candidateId:cid,landing:{country:'TD',productId:crypto.randomUUID(),slug:'synthetic-fixture',name:'Fixture test',images:{hero:'https://example.com/h.webp',benefits:'https://example.com/b.webp',use:'https://example.com/u.webp',offer:'https://example.com/o.webp'},faq:[{question:'Question ?',answer:'Réponse.'}],hook:'Un geste simple'}});
   assert.equal(landing.status,'LANDING_READY');assert.equal(landing.landing.price,22000);assert(fs.existsSync(landing.landing.payloadFile));assert.equal(JSON.parse(fs.readFileSync(landing.landing.payloadFile)).visibility,false);
