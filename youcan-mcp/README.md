@@ -1,4 +1,4 @@
-# YouCan Fast MCP v0.1.0
+# YouCan Fast MCP v0.2.0
 A single durable tool for the AFIRCANO seller workflow. No new API key.
 - The dedicated Chrome profile is used only for local uploads through YouCan's normal seller form.
 - The already authorized YouCan connector is used for product and page writes. The local server cannot directly invoke the host connector; Codex executes each returned next call and passes the small observed result to advance.
@@ -10,3 +10,10 @@ A single durable tool for the AFIRCANO seller workflow. No new API key.
 - The preserved layout is hero, CTA, native express checkout, benefits, use, optional FAQ, offer and closing CTA. Checkout binds the actual product ID, uses one offer and French COD copy. Published state follows publish. No store-wide settings changes.
 - After interrupted creation, reconcile using slug lookup before repeating any write. Existing job state is durable. No fake result events.
 - Local tests exercise real MCP stdio, job persistence, duplicate slugs, checkout binding and layout. The browser upload and new store writes have not been live-tested; no live product or page was created during development.
+
+## Complete workflow (v0.2.0)
+Use `upload_start` with `draft` (the normal brief without images) and four local files, then follow `next` until `DONE` or `CONFLICT`. `upload` alone returns hosted URLs and does not save a product or a landing page. Existing hosted URLs may be passed to `start`.
+- Confirm exact product slug. If absent, check the page slug before creating a product; never duplicate a product merely because an older page points to another product ID.
+- Create product with calculated positive FCFA price and four images; send `product_created` with the returned ID and read product by slug with variants and images. Send `product` with observed price, currency, variants and visibility. A newly created job-owned product with a price mismatch may get one explicit price-only `update_product` action, followed by `price_updated` and read-back. Never reprice an unrelated existing product.
+- Search exact page slug. Only after absence, create a native Pages builder page from current schema. Existing binding mismatch returns CONFLICT with both IDs, not automatic overwrite.
+- DONE means both saved and verified. `completion=SAVED_HIDDEN` means the page exists in Pages, but is not published. Publish only when explicitly requested/authorized; verify actual visibility. This workflow does not create a test order.
