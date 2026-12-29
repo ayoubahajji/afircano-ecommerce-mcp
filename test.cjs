@@ -133,9 +133,9 @@ async function main(){
  assert.equal(batch.status,'complete');assert.equal(batch.results.length,2);
  console.log('PASS integration routes, hidden YouCan payload, Flow cap, mocked two-voice batch');
  const vf1=path.join(dir,'motion1.mp4'),vf2=path.join(dir,'motion2.mp4'),voice=path.join(dir,'voice.wav');fs.writeFileSync(vf1,'synthetic plan test file 1');fs.writeFileSync(vf2,'synthetic plan test file 2');fs.writeFileSync(voice,'synthetic plan test file - not actual speech');
- const angle1={source,angle:'Frustration',hook:'Le tissu résiste ?',script:'Vous avez perdu du temps avec cette déchirure. Regardez ce geste.',cta:'Commandez maintenant',footage:[vf1],voiceover:voice,voiceSource:'google_ai_voice',rightsNote:'Synthetic manifest test only'};
+ const angle1={source,angle:'Frustration',hook:'Le tissu résiste ?',script:'Vous avez perdu du temps avec cette déchirure. Regardez ce geste.',cta:'Commandez maintenant',footage:[vf1],voiceover:voice,voiceSource:'google_ai_voice',rightsNote:undefined};
  const angle2={source,angle:'Rapidité',hook:'Terminé en un geste',script:'Préparez votre journée en quelques secondes. Une démonstration claire.',cta:'Découvrez le produit',footage:[vf2],voiceover:voice,voiceSource:'google_ai_voice',rightsNote:'Synthetic manifest test only'};
- const video=ops.video({taskId:task.taskId,worker:'video-agent',angles:[angle1,angle2]});assert.equal(video.jobs.length,2);assert.equal(video.jobs[0].args.motionOnly,true);assert.equal(video.jobs[1].args.framing,'cover');assert.throws(()=>ops.video({taskId:task.taskId,worker:'video-agent',angles:[{...angle1,script:'Seulement 22000 FCFA'},angle2]}),/pricing/);
+ const video=ops.video({taskId:task.taskId,worker:'video-agent',angles:[angle1,angle2]});assert.equal(video.jobs.length,2);assert.match(video.jobs[0].rightsNote,/Source:/);assert.equal(video.jobs[0].args.motionOnly,true);assert.equal(video.jobs[1].args.framing,'cover');assert.throws(()=>ops.video({taskId:task.taskId,worker:'video-agent',angles:[{...angle1,script:'Seulement 22000 FCFA'},angle2]}),/pricing/);
  assert.throws(()=>ops.video({taskId:task.taskId,worker:'video-agent',angles:[angle1,{...angle2,footage:[vf1]}]}),/opening footage/);
  console.log('PASS research throttle, observed demand signals, performance math, actual YouCan helper, and dual video plan checks');
  
@@ -153,7 +153,7 @@ async function main(){
  await client.connect(transport);
  const tools=await client.listTools();assert.equal(tools.tools.length,26);
  async function call(name,arguments_){const r=await client.callTool({name,arguments:arguments_});assert(!r.isError,r.content?.[0]?.text);return r.structuredContent;}
- assert.equal((await call('integrations',{workflow:'video'})).version,'0.9.6');
+ assert.equal((await call('integrations',{workflow:'video'})).version,'0.9.7');
  assert.equal((await call('weight_check',{supplierUrl:fixture.supplierUrl,packedGramsPerPiece:400})).status,'REJECTED');
  assert.equal((await call('alibaba_source',{action:'search',products:[sourcingProduct]})).status,'SEARCH_REQUIRED');
  assert.equal((await call('alibaba_source',{action:'evaluate',products:[{...sourcingProduct,offers:[sourcingOffer]}]})).results[0].bestOffer.markets.TD.suggestedPrice,22000);

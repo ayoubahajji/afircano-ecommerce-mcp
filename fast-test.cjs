@@ -93,7 +93,7 @@ async function main(){
   }
   const multi=fp.compose({footage,flowInserts:[{file:synthetic,purpose:'stronger_hook',duration:8,reason:'Fixture only'},{file:synthetic,purpose:'missing_insert',duration:6,reason:'Fixture only'}]});assert.equal(multi.footageRanges.filter(Boolean).reduce((n,r)=>n+r.duration,0),14);
   console.log('PASS five-second insert represented as native Cutline source ranges, no intermediary edits');
-  const startVideo={action:'start_video',candidateId:cid,angles:[{source,angle:'Frustration',hook:'Le tissu résiste ?',script:'Découvrez un geste pratique pour votre quotidien.',cta:'Découvrez le produit',footage:[footage[0]],rightsNote:'Synthetic fixture'},{source,angle:'Rapidité',hook:'Terminé en un geste',script:'Préparez votre journée autrement. Regardez cette démonstration.',cta:'Commandez maintenant',footage:[footage[1]],rightsNote:'Synthetic fixture'}]};
+  const startVideo={action:'start_video',candidateId:cid,angles:[{source,angle:'Frustration',hook:'Le tissu résiste ?',script:'Découvrez un geste pratique pour votre quotidien.',cta:'Découvrez le produit',footage:[footage[0]]},{source,angle:'Rapidité',hook:'Terminé en un geste',script:'Préparez votre journée autrement. Regardez cette démonstration.',cta:'Commandez maintenant',footage:[footage[1]],rightsNote:'Synthetic fixture'}]};
   for(const bad of [{...source,origin:'supplier'},{...source,adUrl:'https://www.facebook.com/ads/library/?id=888'}]){
    const invalid=structuredClone(startVideo);invalid.angles[0].source=bad;await assert.rejects(media.run(invalid),/Facebook/);
   }
@@ -103,7 +103,7 @@ async function main(){
   const drafts=await media.run({action:'status',jobId:v.jobId});assert.equal(drafts.status,'REVIEW_DRAFTS',JSON.stringify(drafts));assert.equal(voiceCount,2);assert.equal(draftCount,2);assert.equal((await media.run(startVideo)).jobId,v.jobId);
   await media.run({action:'review_video',jobId:v.jobId,reviewed:true,reviewNote:'Synthetic fixture review only; not actual video QA.'});await media.active.get(v.jobId);
   const exp=await media.run({action:'status',jobId:v.jobId});assert.equal(exp.status,'REVIEW_EXPORTS',JSON.stringify(exp));assert.equal(renderCount,2);
-  const done=await media.run({action:'finish_video',jobId:v.jobId,reviewed:true,reviewNote:'Synthetic fixture export review only.'});assert.equal(done.status,'DONE');assert.equal(engine.db.prepare("SELECT status FROM tasks WHERE candidate_id=? AND kind='video'").get(cid).status,'done');
+  const done=await media.run({action:'finish_video',jobId:v.jobId,reviewed:true,reviewNote:'Synthetic fixture export review only.'});assert.equal(done.status,'DONE');assert.match(done.next,/Deliver the files; no additional engine or owner approval/);assert.equal(engine.db.prepare("SELECT status FROM tasks WHERE candidate_id=? AND kind='video'").get(cid).status,'done');
   console.log('PASS ChatGPT Images handoff and import, zero Flow calls, mocked Voice/Cutline, preflight-only resume, no repeated generation, real WebP/static landing and review-gated exports');
 
   const second=path.join(tmp,'alternate.mp4');
@@ -116,7 +116,7 @@ async function main(){
    const candidateId=engine.submit([{candidate:fixture}],'fixture')[0].id;
    const search=await media.run({action:'footage',candidateId});
    assert.equal(new URL(search.search[0]).searchParams.get('q'),'example-shop');
-   const ref={file:synthetic,adUrl:'https://www.facebook.com/ads/library/?id=33333',language:id?'fr':'en',exactProduct:true,rightsNote:'Synthetic test',reviewNote:'Fixture'};
+   const ref={file:synthetic,adUrl:'https://www.facebook.com/ads/library/?id=33333',language:id?'fr':'en',exactProduct:true,reviewNote:'Fixture'};
    const versions=[ref,{...ref,adUrl:ref.adUrl+'4'},{...ref,adUrl:ref.adUrl+'5',file:second,exactProduct:id>=2}];
    assert.equal(search.saturation.similar,null);
    assert.equal(new URL(search.destinationSearch[0]).searchParams.get('country'),'CI');

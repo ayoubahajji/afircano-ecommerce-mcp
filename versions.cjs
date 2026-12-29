@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
 const {z,str}=require('./schema.cjs'),{adId}=require('./core.cjs');
-const version=z.object({adUrl:z.string().url().refine(v=>!!adId(v),'Exact Facebook Ad Library ID required'),file:z.string().refine(path.isAbsolute),language:z.enum(['fr','en']),exactProduct:z.boolean(),rightsNote:str,reviewNote:str,creativeKey:str.optional(),hookDescription:str.optional(),hookSeconds:z.number().int().min(3).max(5).optional()}).strict();
+const version=z.object({adUrl:z.string().url().refine(v=>!!adId(v),'Exact Facebook Ad Library ID required'),file:z.string().refine(path.isAbsolute),language:z.enum(['fr','en']),exactProduct:z.boolean(),rightsNote:str.optional(),reviewNote:str,creativeKey:str.optional(),hookDescription:str.optional(),hookSeconds:z.number().int().min(3).max(5).optional()}).strict();
 function plan(versions,probe,hash){
  const seen=new Set(),keys=new Set(),ids=new Set(),pool=[];
  for(const v of versions){
@@ -10,7 +10,7 @@ function plan(versions,probe,hash){
   const sha256=hash(v.file),id=adId(v.adUrl);
   if(seen.has(sha256)||ids.has(id)||v.creativeKey&&keys.has(v.language+':'+v.creativeKey))continue;
   seen.add(sha256);ids.add(id);if(v.creativeKey)keys.add(v.language+':'+v.creativeKey);
-  pool.push({...v,sha256});
+  pool.push({...v,rightsNote:require("./footage.cjs").sourceNote({origin:"facebook_ad_library",reviewNote:v.reviewNote},v.rightsNote),sha256});
  }
  const originals=pool.filter(v=>v.language==='fr').slice(0,2);
  return {pool,originals,newAngles:2-originals.length};
@@ -30,8 +30,8 @@ function prepare(p,briefs,root,hash){
  return briefs.map((b,i)=>{
   const v=sources[i%sources.length];
   if(b.footage?.length){
-   if(!b.source||!b.rightsNote)throw Error('Document source and rights for manually selected footage');
-   return b;
+   if(!b.source)throw Error('Document source for manually selected footage');
+   return {...b,rightsNote:require("./footage.cjs").sourceNote(b.source,b.rightsNote)};
   }
   const shots=segments(v,root);
   const offset=v.language==='fr'?(Math.max(1,Math.floor(shots.length/2))+i)%shots.length:i?Math.floor(shots.length/2):0;

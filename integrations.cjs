@@ -24,7 +24,7 @@ function integrations({workflow='overview'}={}){
   research:['research(begin) → authorized research → research(finish) → alibaba_source(search/evaluate) → submit_batch → QA evidence review','Reject overweight offers immediately; hold missing supplier packaging specs. Use Flow only after automatic eligibility and within configured included credits; synthetic footage is never QA evidence']
  };
  if(!routes[workflow])throw Error('Unknown workflow');
- return {version:'0.9.6',workflow,connections:refs,steps:routes[workflow],note:'Verified observations are dated, not live health checks. Codex calls connected YouCan/Flow/Cutline tools directly using the handoff; voice_batch invokes the shared local Google Voice module. No remote YouCan credentials are stored.'};
+ return {version:'0.9.7',workflow,connections:refs,steps:routes[workflow],note:'Verified observations are dated, not live health checks. Codex calls connected YouCan/Flow/Cutline tools directly using the handoff; voice_batch invokes the shared local Google Voice module. No remote YouCan credentials are stored.'};
 }
 function verifyScripts(scripts){
  if(scripts.length!==2)throw Error('Exactly two angle scripts required.');

@@ -22,7 +22,7 @@ function lookup(c,storeName,db){
  }
  const url=(country,q)=>'https://www.facebook.com/ads/library/?'+new URLSearchParams({country,active_status:'active',ad_type:'all',media_type:'video',q,search_type:'keyword_unordered'});
  const stores=[...names].slice(0,4);
- return {priority:'facebook_ad_library',stores,search:(stores.length?stores:[c.name]).flatMap(q=>['FR','US'].map(m=>url(m,q))),ads:links,flow:'off_by_default',next:'Search store first, verify advertiser and exact SKU visually. Review language and reuse rights. Register distinct authorized videos via footage(versions). Check destination saturation. Use plan_french_hooks for each authorized French original, preserving body and French audio; generate only missing French angles.'};
+ return {priority:'facebook_ad_library',stores,search:(stores.length?stores:[c.name]).flatMap(q=>['FR','US'].map(m=>url(m,q))),ads:links,flow:'off_by_default',next:'Search store first, verify advertiser and exact SKU visually. Review language and record source provenance. Register distinct usable videos via footage(versions); for unverified third-party references, select a permitted or original replacement for commercial deliverables. Check destination saturation. Use plan_french_hooks for each authorized French original, preserving body and French audio; generate only missing French angles.'};
 }
 function check(c,s){
  const v=source.parse(s);
@@ -30,10 +30,12 @@ function check(c,s){
  if(v.origin!=='facebook_ad_library'&&!v.fallbackReason)throw Error('Explain why reviewed Facebook footage could not be used');
  return v;
 }
+function sourceNote(s,provided){return provided?.trim()||("Source: "+s.origin+". "+s.reviewNote+"; no additional permission claimed.");}
 function validate(c,angles){
  for(const a of angles){
   check(c,a.source);
-  if(!a.rightsNote?.trim()||!a.footage?.length)throw Error('Real product footage and documented usage rights required');
+  if(!a.footage?.length)throw Error('Real product footage required');
+  a.rightsNote=sourceNote(a.source,a.rightsNote);
   for(const extra of inserts(a).map(x=>insert.parse(x))){
    if(angles.some(b=>b.footage.some(f=>path.resolve(f)===extra.file)))throw Error('Flow cannot substitute for real product footage');
   }
@@ -45,4 +47,4 @@ function compose(a){
  let opening=0,after=1;for(const extra of inserts(a)){const i=extra.purpose==='stronger_hook'?opening:Math.min(footage.length,opening+after),ranges=[];for(let t=0;t<(extra.duration||5)-.001;t+=2.5)ranges.push({in:t,duration:Math.min(2.5,(extra.duration||5)-t)});footage.splice(i,0,...ranges.map(()=>extra.file));footageRanges.splice(i,0,...ranges);if(extra.purpose==='stronger_hook')opening+=ranges.length;else after+=ranges.length;}
  return {footage,...(footageRanges.some(Boolean)?{footageRanges}:{})};
 }
-module.exports={source,purpose,insert,lookup,check,validate,compose,inserts};
+module.exports={source,sourceNote,purpose,insert,lookup,check,validate,compose,inserts};
