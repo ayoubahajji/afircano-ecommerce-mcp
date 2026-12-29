@@ -10,29 +10,31 @@ const palettes={
 };
 const clean=s=>s.trim();
 const hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
-const displayPrice=(n,currency='FCFA')=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' '+(['XAF','XOF'].includes(currency)?'FCFA':currency);
+const displayPrice=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' FCFA';
 function design(operations,a){
  const {r,c,q}=operations.task(a.taskId,a.worker,'landing_page'),m=q.pricing.markets[a.country];
  if(!m)throw Error('Country not supported by current approved pricing policy.');
  if(!path.isAbsolute(a.referenceImage)||!fs.statSync(a.referenceImage).isFile())throw Error('Use the inspected exact supplier-product image.');
  if(!['.png','.jpg','.jpeg','.webp'].includes(path.extname(a.referenceImage).toLowerCase()))throw Error('Expected a PNG, JPEG or WebP product reference.');
  if(a.benefits.some(b=>!clean(b))||a.steps.some(b=>!clean(b)))throw Error('Supply factual benefits and use steps.');
- const palette=palettes[a.palette],price=displayPrice(m.price,m.currency),offer='Lot de '+c.piecesPerOffer+' '+(c.piecesPerOffer===1?'pièce':'pièces');
- const common=(process.env.AFIRCANO_BRAND||'AFIRCANO')+' French mobile commerce image. Portrait 2:3, '+palette.description+'. Exact reference product: '+a.productIdentity+'. Preserve selected variant, color, shape, construction, controls and packaging. Included in one offer: '+c.boxContents+'. Show '+offer+' only, never imaginary extras. High-contrast large legible French typography; one dominant realistic product photo; minimal fine text. Do not invent reviews, ratings, certificates, scarcity, guarantees or performance results. No browser UI. Use the French text verbatim, check accents and digits.';
+ const palette=palettes[a.palette],price=displayPrice(m.price),offer='Lot de '+c.piecesPerOffer+' '+(c.piecesPerOffer===1?'pièce':'pièces');
+ const common='AFIRCANO French mobile commerce image. Portrait 2:3, '+palette.description+'. Exact reference product: '+a.productIdentity+'. Preserve selected variant, color, shape, construction, controls and packaging. Included in one offer: '+(c.boxContents||'Show only the referenced product. No additional accessories are confirmed')+'. Show '+offer+' only, never imaginary extras. High-contrast large legible French typography; one dominant realistic product photo; minimal fine text. Do not invent reviews, ratings, certificates, scarcity, guarantees or performance results. No browser UI. Use the French text verbatim, check accents and digits.';
  const instructions=[
-  'HERO: bold problem-first scene, show exact product clearly in the foreground and realistic context. Headline: « '+a.hook+' ». Brand: '+(process.env.AFIRCANO_BRAND||'AFIRCANO')+'. Offer: « '+offer+' • '+price+' ».',
+  'HERO: bold problem-first scene, show exact product clearly in the foreground and realistic context. Headline: « '+a.hook+' ». Brand: AFIRCANO. Offer: « '+offer+' • '+price+' ».',
   'BENEFITS: new photographic composition with separate truthful visual details or closeups, not a repeated hero. Show only these supplied features/benefits: '+a.benefits.map(x=>'« '+x+' »').join(' ; ')+'. No before/after proof fabrication.',
   'HOW TO USE: distinct composition, accurate sequential visual instructions: '+a.steps.map((x,i)=>'« '+(i+1)+'. '+x+' »').join(' ; ')+'. Depict plausible operation, no imaginary attachments.',
   'FINAL OFFER: clean flat-lay of the exact included pieces/accessories, quantity unambiguous. Text: « '+offer+' • '+price+' »; « Livraison comprise. Paiement à la réception. »; « 1. Commandez  2. Confirmez par téléphone  3. Recevez votre commande. »'
  ];
- const scenes=instructions.map(x=>common+' '+x);
+
  const folder=path.join(operations.folder(r),a.country,'design-'+crypto.randomUUID().slice(0,8));fs.mkdirSync(folder,{recursive:true});
- const flow={project:'afircano-'+r.id.slice(0,8)+'-r'+r.revision+'-'+a.country.toLowerCase()+'-landing',aspect_ratio:'2:3',scenes,references:[{name:'exact_product',image:a.referenceImage,kind:'object'}],scene_references:roles.map(()=>['exact_product'])};
- const brief={candidateId:r.id,revision:r.revision,country:a.country,price:m.price,currency:m.currency,quantity:c.piecesPerOffer,offerLabel:offer,accentColor:palette.accent,hook:a.hook,productIdentity:a.productIdentity,referenceImage:a.referenceImage,visualOrder:roles,layout:layouts,flowTool:'google_flow.flow_agent_images',flowArgs:flow,checks:['Verify exact product and quantity in every composition','Read all French image text and price at phone width','Confirm actual usage/features; generated imagery is illustration, not verified performance evidence','Preserve original PNG/JPEG and use optimized distinct WebP for upload','Use live HTML for checkout and FAQ; no fabricated reviews']};
+ const generation={tool:'image_gen.imagegen',referenced_image_paths:[a.referenceImage],common,roles:Object.fromEntries(roles.map((k,i)=>[k,instructions[i]]))};
+ const brief={candidateId:r.id,revision:r.revision,country:a.country,price:m.price,currency:m.currency,quantity:c.piecesPerOffer,offerLabel:offer,accentColor:palette.accent,hook:a.hook,productIdentity:a.productIdentity,referenceImage:a.referenceImage,visualOrder:roles,layout:layouts,generation,checks:['Verify exact product and quantity in every composition','Read all French image text and price at phone width','Confirm actual usage/features; generated imagery is illustration, not verified performance evidence','Preserve original PNG/JPEG and use optimized distinct WebP for upload','Use live HTML for checkout and FAQ; no fabricated reviews']};
  const briefFile=path.join(folder,'landing-design.json');fs.writeFileSync(briefFile,JSON.stringify(brief,null,2));
- return {status:'design_plan_only',briefFile,price:m.price,currency:m.currency,quantity:c.piecesPerOffer,offerLabel:offer,accentColor:palette.accent,visualOrder:roles,flowTool:brief.flowTool,flowArgs:flow,checks:brief.checks,note:'Prices are based on current approved AFIRCANO formula. User-supplied features must have genuine source evidence. No generation or upload occurred.'};
+ return {status:'design_plan_only',briefFile,price:m.price,currency:m.currency,quantity:c.piecesPerOffer,offerLabel:offer,accentColor:palette.accent,visualOrder:roles,generation,checks:brief.checks,note:'Prices are based on current approved AFIRCANO formula. User-supplied features must have genuine source evidence. No generation or upload occurred.'};
 }
-function binary(name){return process.env[name.toUpperCase()+'_PATH']||name;}
+function binary(name){
+ return process.env[name.toUpperCase()+'_PATH']||name;
+}
 function run(name,args){const r=spawnSync(binary(name),args,{encoding:'utf8',timeout:120000,maxBuffer:1024*1024});if(r.status!==0)throw Error(name+' failed: '+String(r.stderr||r.error||'unknown').slice(0,400));return r.stdout;}
 function dimensions(f){const p=JSON.parse(run('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height,codec_name','-of','json',f]));const x=p.streams?.[0];if(!x?.width||!x.height)throw Error('Not a readable image');return x;}
 function assets(operations,a){
@@ -57,7 +59,7 @@ function validatePage(page,config){
  const checks=[];
  const ok=(name,pass)=>checks.push({name,pass:Boolean(pass)});
  const sec=Array.isArray(page?.sections)?page.sections:[],setting=page?.settings||{},checkout=sec.find(x=>x.name==='express-checkout-form'),params=checkout?.blocks?.parameters||{};
- const expectedPrice=displayPrice(config.price_fcfa,config.currency_label||"FCFA");
+ const expectedPrice=displayPrice(config.price_fcfa);
  ok('Exact nine-section saved layout',sec.map(x=>x.name).join('|')===layouts.join('|'));
  ok('Unique section IDs',sec.every(x=>typeof x.id==='string'&&x.id.length)&&new Set(sec.map(x=>x.id)).size===sec.length);
  const imageSec=sec.filter(x=>x.name==='image');

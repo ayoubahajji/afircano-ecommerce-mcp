@@ -1,27 +1,81 @@
 'use strict';
 const path=require('node:path'),fs=require('node:fs'),os=require('node:os'),assert=require('node:assert/strict');
-const {Engine,price,qa}=require('./core.cjs');
+const {Engine,price,qa,weightCheck}=require('./core.cjs');
 const {c,req}=require('./schema.cjs');
+const {alibabaSource}=require('./alibaba.cjs');
 const {Client}=req('@modelcontextprotocol/sdk/client/index.js'),{StdioClientTransport}=req('@modelcontextprotocol/sdk/client/stdio.js');
 const date=new Intl.DateTimeFormat('en-CA',{timeZone:process.env.AFIRCANO_TIMEZONE||'UTC',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const fakeEvidence={attestedBy:'SYNTHETIC TEST ONLY',checkedOn:date,note:'Fake fixture to test logic, not market evidence.'};
-const fixture={name:'Synthetic test product',sku:'TEST-ONE',jobToBeDone:'Synthetic daily job',supplierUrl:'https://www.alibaba.com/product-detail/Test_1234567890.html',unitCostUsd:1.55,packedGramsPerPiece:60,piecesPerOffer:1,moq:10,testPieces:20,universalDailyPain:true,urgentPain:true,demandEvidence:fakeEvidence,restrictions:{battery:false,solar:false,liquid:false,cream:false,powder:false,supplement:false},exactSupplierSku:true,grossWeightConfirmed:true,completeInBox:true,boxContents:'Synthetic fixture',supplierEvidence:fakeEvidence,instantDaylightDemo:true,hook:'Synthetic demonstration',demoEvidence:fakeEvidence,singleUniversalSku:true,ads:[{url:'https://www.facebook.com/ads/library/?id=9999999',landingPageUrl:'https://example.com/test',launchDate:date,active:true,video:true,exactProduct:true,evidence:fakeEvidence}],notCommonLocally:true,localMarketEvidence:fakeEvidence,localMarketsChecked:['TD','BF','ML','CI'],upsellIdea:'Second fixture',upsellPriceDelta:10000,upsellExtraPieces:1,sameCourierFee:true};
+const fixture={name:'Synthetic test product',sku:'TEST-ONE',jobToBeDone:'Synthetic daily job',supplierUrl:'https://www.alibaba.com/product-detail/Test_1234567890.html',unitCostUsd:1.55,packedGramsPerPiece:60,piecesPerOffer:1,moq:10,testPieces:20,universalDailyPain:true,urgentPain:true,demandEvidence:fakeEvidence,restrictions:{battery:false,solar:false,liquid:false,cream:false,powder:false,supplement:false},exactSupplierSku:true,grossWeightConfirmed:true,packagedDimensionsCm:{length:10,width:5,height:5},dimensionsConfirmed:true,completeInBox:true,boxContents:'Synthetic fixture',supplierEvidence:fakeEvidence,instantDaylightDemo:true,hook:'Synthetic demonstration',demoEvidence:fakeEvidence,singleUniversalSku:true,ads:[{url:'https://www.facebook.com/ads/library/?id=9999999',landingPageUrl:'https://example.com/test',launchDate:date,active:true,video:true,exactProduct:true,evidence:fakeEvidence}],notCommonLocally:true,localMarketEvidence:fakeEvidence,localMarketsChecked:['TD','BF','ML','CI'],upsellIdea:'Second fixture',upsellPriceDelta:10000,upsellExtraPieces:1,sameCourierFee:true};
 async function main(){
  const p=price({unitCostUsd:1.55,packedGramsPerPiece:60,piecesPerOffer:1});
  assert.equal(p.markets.TD.suggestedPrice,22000);assert.equal(p.markets.BF.suggestedPrice,19500);assert.equal(p.markets.TD.contributionUsd,10.28);
  const pair=price({unitCostUsd:1.30,packedGramsPerPiece:20,piecesPerOffer:2,testPieces:20});assert.equal(pair.markets.TD.maxFullOrders,10);assert.equal(pair.markets.TD.suggestedPrice,22500);assert.equal(pair.markets.TD.upfrontStockAndFreight,23000);
+ const verified={grossWeightConfirmed:true,dimensionsConfirmed:true,packagedDimensionsCm:{length:10,width:5,height:5}};
+ assert.equal(weightCheck({packedGramsPerPiece:349,...verified}).status,'PASS');
+ assert.equal(weightCheck({packedGramsPerPiece:350}).status,'REJECTED');
+ assert.equal(weightCheck({netGramsPerPiece:400}).status,'REJECTED');
+ assert.equal(weightCheck({packedGramsPerPiece:200,piecesPerOffer:2,...verified}).status,'REJECTED');
+ assert.equal(weightCheck({packedGramsPerPiece:100,grossWeightConfirmed:true}).status,'HOLD');
+ assert.equal(weightCheck({supplierUrl:fixture.supplierUrl}).status,'HOLD');
+ const bulky=weightCheck({packedGramsPerPiece:250,...verified,packagedDimensionsCm:{length:30,width:20,height:20}});
+ assert.equal(bulky.status,'REJECTED');assert.equal(bulky.billableGramsPerOffer,2400);assert.equal(bulky.referenceFreightUsdPerOffer,48);
+ const dimPrice=price({unitCostUsd:1.55,packedGramsPerPiece:60,...verified,packagedDimensionsCm:{length:10,width:10,height:10}});
+ assert.equal(dimPrice.chargeableGramsPerOffer,200);assert.equal(dimPrice.markets.TD.freight,2400);
+ assert.equal(qa({name:'Heavy',packedGramsPerPiece:400},date).status,'REJECTED');
+ assert.equal(qa({...fixture,packagedDimensionsCm:undefined},date).status,'HOLD');
+ assert.equal(qa({...fixture,packagedDimensionsCm:{length:30,width:20,height:20}},date).status,'REJECTED');
+ console.log('PASS gross/net/volumetric weight, 350g cutoff, bundle screening, unknown evidence and freight math');
+
+ const sourcingOffer={supplierUrl:fixture.supplierUrl,sku:'TEST-ONE',exactSkuConfirmed:true,packedGramsPerPiece:60,...verified,moq:10,quote:{unitCostUsd:1.55,minimumQuantity:10,maximumQuantity:50,productOnlyPriceConfirmed:true},evidence:fakeEvidence};
+ const sourcingProduct={name:'Synthetic product lookup',searchTerms:'synthetic object',piecesPerOffer:1,testPieces:20};
+ const lookup=alibabaSource({action:'search',products:[sourcingProduct]},{provider:'',asOf:date});
+ assert.equal(lookup.status,'SEARCH_REQUIRED');assert(lookup.plan[0].alibabaUrl.includes('synthetic%20object'));assert(lookup.webSearchQueries[0].q.includes('site:alibaba.com/product-detail/'));
+ const sourceCase=(offer,extra={})=>alibabaSource({action:'evaluate',products:[{...sourcingProduct,...extra,offers:[offer]}]},{provider:'',asOf:date}).results[0];
+ const sourced=sourceCase(sourcingOffer);
+ assert.equal(sourced.status,'SUPPLY_PASS');assert.equal(sourced.bestOffer.markets.TD.suggestedPrice,22000);
+ assert.equal(sourced.bestOffer.markets.BF.suggestedPrice,19500);assert.equal(sourced.bestOffer.candidatePatch.sku,'TEST-ONE');
+ assert.equal(sourceCase({...sourcingOffer,packedGramsPerPiece:350}).status,'REJECTED');
+ const bulkyOffer=sourceCase({...sourcingOffer,packedGramsPerPiece:250,packagedDimensionsCm:{length:30,width:20,height:20}});
+ assert.equal(bulkyOffer.status,'REJECTED');assert.equal(bulkyOffer.offers[0].weight.billableGramsPerOffer,2400);assert(!bulkyOffer.offers[0].markets);
+ assert.equal(sourceCase({...sourcingOffer,packedGramsPerPiece:200},{piecesPerOffer:2}).status,'REJECTED');
+ assert.equal(sourceCase({...sourcingOffer,packagedDimensionsCm:undefined}).status,'HOLD');
+ assert.equal(sourceCase({...sourcingOffer,exactSkuConfirmed:false}).status,'HOLD');
+ assert.equal(sourceCase({...sourcingOffer,moq:100}).status,'HOLD');
+ assert.equal(sourceCase({...sourcingOffer,quote:{...sourcingOffer.quote,minimumQuantity:100,maximumQuantity:200}}).status,'HOLD');
+ assert.equal(sourceCase({...sourcingOffer,quote:undefined}).status,'HOLD');
+ assert.equal(sourceCase({...sourcingOffer,quote:{...sourcingOffer.quote,unitCostUsd:10}}).status,'REJECTED');
+ assert.equal(sourceCase({...sourcingOffer,evidence:{...fakeEvidence,checkedOn:'2020-01-01'}}).status,'HOLD');
+ assert.equal(sourceCase({...sourcingOffer,packedGramsPerPiece:150,packagedDimensionsCm:{length:10,width:10,height:10}}).offers[0].weight.billableGramsPerOffer,200);
+ const providerDir=fs.mkdtempSync(path.join(os.tmpdir(),'afircano-supplier-provider-'));
+ const providerFile=path.join(providerDir,'provider.cjs');
+ fs.writeFileSync(providerFile,'#!/bin/sh\ncat >/dev/null\nprintf %s '+JSON.stringify(JSON.stringify({results:[{index:0,offers:[sourcingOffer]}]}))+'\n',{mode:0o700});
+ try{
+  const direct=alibabaSource({action:'search',products:[sourcingProduct]},{provider:providerFile,asOf:date});
+  assert.equal(direct.retrieval,'configured_authorized_provider');assert.equal(direct.results[0].status,'SUPPLY_PASS');
+ }finally{fs.rmSync(providerDir,{recursive:true,force:true});}
+ console.log('PASS Alibaba batch search plans, authorized provider subprocess fixture, precise SKU/weight/MOQ/price tier, reject-before-pricing and all country prices');
  const example=structuredClone(fixture);c.parse(example);
- assert.equal(qa(example,date).status,'ELIGIBLE');assert.equal(qa(example,date).score,8);
- assert.equal(qa({...example,restrictions:{...example.restrictions,battery:true}},date).status,'REJECTED');
+ assert.equal(qa(example,date).status,'ELIGIBLE');assert(!("score" in qa(example,date)));
+ for(const flags of [{liquid:true},{cream:true},{cosmetic:true},{cosmetic:true,powder:true},{liquid:true,cosmetic:true}]){
+  const item=c.parse({...example,restrictions:{...example.restrictions,...flags}});
+  assert.equal(qa(item,date).status,'ELIGIBLE');
+  assert.equal(qa({...item,packedGramsPerPiece:350},date).status,'REJECTED');
+  assert.equal(qa({...item,supplierEvidence:undefined},date).status,'ELIGIBLE');
+ }
+ for(const flags of [{battery:true},{solar:true},{powder:true},{supplement:true,cosmetic:true,liquid:true}]){
+  assert.equal(qa({...example,restrictions:{...example.restrictions,...flags}},date).status,'REJECTED');
+ }
+ console.log('PASS liquid, cream and cosmetic eligibility with existing exclusions, evidence and weight checks');
  assert.equal(qa({...example,moq:100},date).status,'HOLD');
  assert.equal(qa({...example,packedGramsPerPiece:350},date).status,'REJECTED');
- assert.equal(qa({...example,ads:[{...example.ads[0],exactProduct:false}]},date).status,'HOLD');
- assert.equal(qa({...example,localMarketsChecked:['TD']},date).status,'HOLD');
- assert.equal(qa({...example,grossWeightConfirmed:false},date).status,'REJECTED');
- 
- assert.equal(qa({...example,ads:[{...example.ads[0],launchDate:'2099-01-01'}]},date).status,'HOLD');
- assert.equal(qa({...example,ads:[{...example.ads[0],launchDate:new Date(Date.parse(date)-30*86400000).toISOString().slice(0,10)}]},date).status,'HOLD');
- assert.equal(qa({...example,upsellPriceDelta:1},date).status,'REJECTED');
+ assert.equal(qa({...example,ads:[{...example.ads[0],exactProduct:false}]},date).status,'ELIGIBLE');
+ assert.equal(qa({...example,localMarketsChecked:['TD']},date).status,'ELIGIBLE');
+ assert.equal(qa({...example,grossWeightConfirmed:false},date).status,'HOLD');
+ assert.equal(qa({...example,name:'Synthetic excluded example'},date).status,'REJECTED');
+ assert.equal(qa({...example,ads:[{...example.ads[0],launchDate:'2099-01-01'}]},date).status,'ELIGIBLE');
+ assert.equal(qa({...example,ads:[{...example.ads[0],launchDate:new Date(Date.parse(date)-30*86400000).toISOString().slice(0,10)}]},date).status,'ELIGIBLE');
+ assert.equal(qa({...example,upsellPriceDelta:1},date).status,'ELIGIBLE');
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'afircano-test-')),db=path.join(dir,'test.sqlite');const eng=new Engine(db);
  const first=eng.submit([{candidate:example}],'synthetic-test')[0];
  assert.equal(first.qa,'ELIGIBLE');
@@ -29,8 +83,10 @@ async function main(){
  assert.equal(eng.submit([{candidate:{...example,name:'Old product',supplierUrl:'https://www.alibaba.com/product-detail/Old_1234567892.html'}}],'test')[0].status,'historical_match');
  assert.equal(eng.submit([{candidate:{...example,name:'New alias',supplierUrl:'https://www.alibaba.com/product-detail/Other_1234567893.html'}}],'test')[0].status,'duplicate_ad');
  assert.equal(eng.submit([{candidate:example}],'test')[0].status,'duplicate');
- assert.equal(eng.queue('video','claim','video-agent').task,null);
- eng.review(first.id,0,'test-owner','approve','synthetic only');
+ assert.equal(first.queuedTasks.length,2);
+ assert.equal(eng.view(first.id).decision,'eligible');
+ assert.equal(eng.startProduct(fixture.supplierUrl).status,'EXISTING');
+ assert.equal(eng.queue('video','claim','video-agent',undefined,undefined,'nonexistent').task,null);
  const task=eng.queue('video','claim','video-agent');assert.equal(task.kind,'video');
  const {Operations,performance}=require('./operations.cjs');const ops=new Operations(eng,path.join(dir,'drafts'));
  const research=ops.research({action:'begin'});assert.equal(research.queries.length,3);
@@ -54,28 +110,31 @@ async function main(){
   assert.equal(gen.status,0,gen.stderr);fakeImages[k]=f;
  }
  const brief=design(ops,{taskId:landingTask.taskId,worker:'landing-agent',country:'TD',referenceImage:fakeImages.hero,productIdentity:'Synthetic test fixture',hook:'Un geste simple',benefits:['Détail A','Détail B'],steps:['Étape A','Étape B'],palette:'turquoise-orange'});
- assert.equal(brief.flowArgs.aspect_ratio,'2:3');assert.equal(brief.flowArgs.scenes.length,4);assert.equal(brief.price,22000);assert(brief.flowArgs.scenes[0].includes('22 000 FCFA'));
+ assert.equal(brief.generation.tool,'image_gen.imagegen');assert.equal(Object.keys(brief.generation.roles).length,4);assert(brief.generation.common.includes('2:3'));assert.equal(brief.price,22000);assert(brief.generation.roles.hero.includes('22 000 FCFA'));
  const converted=assets(ops,{taskId:landingTask.taskId,worker:'landing-agent',images:fakeImages});assert.equal(Object.keys(converted.images).length,4);assert(Object.values(converted.images).every(x=>fs.existsSync(x.file)&&x.width===64&&x.height===96));assert.throws(()=>assets(ops,{taskId:landingTask.taskId,worker:'landing-agent',images:{...fakeImages,offer:fakeImages.hero}}),/distinct/);
  const validation=validateDraft(ops,{taskId:landingTask.taskId,worker:'landing-agent',pageImport:landing.pageImport});assert.equal(validation.status,'LOCAL_PASS_LIVE_QA_PENDING');
  const tampered=JSON.parse(fs.readFileSync(landing.pageImport));tampered.sections[1].blocks.parameters['target-section']='wrong';assert.equal(validatePage(tampered,JSON.parse(fs.readFileSync(landing.config))).status,'LOCAL_FAIL');
  console.log('PASS saved landing visual briefs, four real WebP conversions, static QA and tampered CTA rejection');
  const {integrations,makeMediaHandoff,handoffYoucan,voiceBatch,verifyScripts}=require('./integrations.cjs');
- assert.equal(integrations({workflow:'landing'}).connections.google_voice.status.includes('optional'),true);
+ assert.equal(integrations({workflow:'landing'}).connections.google_voice.status.includes('Optional'),true);
  const payload=handoffYoucan(ops,{taskId:landingTask.taskId,worker:'landing-agent',pageImport:landing.pageImport,includePayload:true});assert.equal(payload.args.visibility,false);assert.equal(payload.knownKeysValidated,true);assert(fs.existsSync(payload.payloadFile));assert.equal(payload.args.sections.length,9);
  assert.throws(()=>handoffYoucan(ops,{taskId:landingTask.taskId,worker:'wrong',pageImport:landing.pageImport}),/Claim/);
  const fakeImage=path.join(dir,'reference.png');fs.writeFileSync(fakeImage,'synthetic reference only');
- const ih=makeMediaHandoff(ops,{taskId:landingTask.taskId,worker:'landing-agent',mode:'images',referenceImage:fakeImage,scenes:['Hero','Benefits','Use','Offer'].map(prompt=>({prompt}))});assert.equal(ih.args.scenes.length,4);
- const vh={taskId:task.taskId,worker:'video-agent',mode:'video',totalCreditCap:20,scenes:[{prompt:'Moving footage A',maxCredits:10},{prompt:'Moving footage B',maxCredits:10}]};
- assert.equal(makeMediaHandoff(ops,vh).totalMaximumCredits,20);assert.throws(()=>makeMediaHandoff(ops,{...vh,totalCreditCap:19}),/exceeds/);
+ const ih=makeMediaHandoff(ops,{taskId:landingTask.taskId,worker:'landing-agent',mode:'images',referenceImage:fakeImage,scenes:['Hero','Benefits','Use','Offer'].map(prompt=>({prompt}))});assert.equal(ih.tool,'image_gen.imagegen');assert.equal(ih.calls.length,4);assert(ih.calls.every(x=>x.referenced_image_paths[0]===fakeImage));
+ const source={origin:'facebook_ad_library',adUrl:fixture.ads[0].url,reviewNote:'Synthetic exact-product ad review'};
+ const vh={source,purpose:'stronger_hook',reason:'Synthetic missing opener',taskId:task.taskId,worker:'video-agent',mode:'video',totalCreditCap:20,scenes:[{prompt:'Moving footage A',maxCredits:20}]};
+ assert.throws(()=>makeMediaHandoff(ops,{...vh,scenes:[...vh.scenes,...vh.scenes]}),/one Flow/);
+ assert.throws(()=>makeMediaHandoff(ops,{...vh,scenes:[{...vh.scenes[0],duration:8}]}),/5-second/);
+ const one=makeMediaHandoff(ops,vh);assert.equal(one.totalMaximumCredits,20);assert.equal(one.args.scenes[0].duration,5);assert.equal(makeMediaHandoff(ops,vh).status,'resume_existing_plan');assert.throws(()=>makeMediaHandoff(ops,{...vh,scenes:[{prompt:'Other scene',maxCredits:10}]}),/already reserved/);assert.throws(()=>makeMediaHandoff(ops,{...vh,totalCreditCap:19}),/exceeds/);assert.throws(()=>makeMediaHandoff(ops,{...vh,totalCreditCap:21}),/exceeds/);
  const scripts=[{angle:'Usage simple',script:'Regardez ce geste pratique pour votre quotidien.'},{angle:'Temps perdu',script:'Terminé les longues minutes, découvrez une nouvelle façon.'}];
  assert.throws(()=>verifyScripts([{angle:'A',script:'100 FCFA'},scripts[1]]),/price-free/);
  const mockVoice=path.join(dir,'mock-voice.wav');fs.writeFileSync(mockVoice,'test only');
- const batch=await voiceBatch(ops,{taskId:task.taskId,worker:'video-agent',scripts,allowGeneration:true},{status:async()=>({ready:true}),generate:async()=>({status:'complete',file:mockVoice,durationSeconds:1})});
+ const batch=await voiceBatch(ops,{taskId:task.taskId,worker:'video-agent',scripts},{status:async()=>({ready:true}),generate:async()=>({status:'complete',file:mockVoice,durationSeconds:1})});
  assert.equal(batch.status,'complete');assert.equal(batch.results.length,2);
  console.log('PASS integration routes, hidden YouCan payload, Flow cap, mocked two-voice batch');
  const vf1=path.join(dir,'motion1.mp4'),vf2=path.join(dir,'motion2.mp4'),voice=path.join(dir,'voice.wav');fs.writeFileSync(vf1,'synthetic plan test file 1');fs.writeFileSync(vf2,'synthetic plan test file 2');fs.writeFileSync(voice,'synthetic plan test file - not actual speech');
- const angle1={angle:'Frustration',hook:'Le tissu résiste ?',script:'Vous avez perdu du temps avec cette déchirure. Regardez ce geste.',cta:'Commandez maintenant',footage:[vf1],voiceover:voice,voiceSource:'google_ai_voice',rightsNote:'Synthetic manifest test only'};
- const angle2={angle:'Rapidité',hook:'Terminé en un geste',script:'Préparez votre journée en quelques secondes. Une démonstration claire.',cta:'Découvrez le produit',footage:[vf2],voiceover:voice,voiceSource:'google_ai_voice',rightsNote:'Synthetic manifest test only'};
+ const angle1={source,angle:'Frustration',hook:'Le tissu résiste ?',script:'Vous avez perdu du temps avec cette déchirure. Regardez ce geste.',cta:'Commandez maintenant',footage:[vf1],voiceover:voice,voiceSource:'google_ai_voice',rightsNote:'Synthetic manifest test only'};
+ const angle2={source,angle:'Rapidité',hook:'Terminé en un geste',script:'Préparez votre journée en quelques secondes. Une démonstration claire.',cta:'Découvrez le produit',footage:[vf2],voiceover:voice,voiceSource:'google_ai_voice',rightsNote:'Synthetic manifest test only'};
  const video=ops.video({taskId:task.taskId,worker:'video-agent',angles:[angle1,angle2]});assert.equal(video.jobs.length,2);assert.equal(video.jobs[0].args.motionOnly,true);assert.equal(video.jobs[1].args.framing,'cover');assert.throws(()=>ops.video({taskId:task.taskId,worker:'video-agent',angles:[{...angle1,script:'Seulement 22000 FCFA'},angle2]}),/pricing/);
  assert.throws(()=>ops.video({taskId:task.taskId,worker:'video-agent',angles:[angle1,{...angle2,footage:[vf1]}]}),/opening footage/);
  console.log('PASS research throttle, observed demand signals, performance math, actual YouCan helper, and dual video plan checks');
@@ -84,23 +143,29 @@ async function main(){
  eng.queue('video','complete','video-agent',task.taskId,'synthetic.mp4');
  assert.equal(eng.queue('video','claim','video-agent').task,null);
  assert.throws(()=>eng.submit([{id:first.id,expectedRevision:9,candidate:example}],'test'),/Stale/);
- const modified=eng.submit([{id:first.id,expectedRevision:0,candidate:{...example,ads:[]}}],'test')[0];
+ const modified=eng.submit([{id:first.id,expectedRevision:0,candidate:{...example,ads:[],moq:100}}],'test')[0];
  assert.equal(modified.qa,'HOLD');assert.equal(eng.queue('landing_page','claim','landing-agent').task,null);
  assert.throws(()=>eng.review(first.id,1,'test-owner','approve','no'),/blocked/);
  console.log('PASS arithmetic, evidence, duplicate, revision, approval, queue, and invalidation checks');
  const client=new Client({name:'afircano-smoke-test',version:'1'});
- const transport=new StdioClientTransport({command:process.execPath,args:[path.join(__dirname,'server.cjs')],env:{...process.env,AFIRCANO_DB:path.join(dir,'mcp.sqlite')}});
+ const transport=new StdioClientTransport({command:process.execPath,args:[path.join(__dirname,'server.cjs')],env:{...process.env,AFIRCANO_DB:path.join(dir,'mcp.sqlite'),AFIRCANO_ALIBABA_PROVIDER:'',AFIRCANO_SURFACE:'full'}});
  try{
  await client.connect(transport);
- const tools=await client.listTools();assert.equal(tools.tools.length,18);
+ const tools=await client.listTools();assert.equal(tools.tools.length,26);
  async function call(name,arguments_){const r=await client.callTool({name,arguments:arguments_});assert(!r.isError,r.content?.[0]?.text);return r.structuredContent;}
- assert.equal((await call('integrations',{workflow:'video'})).version,'0.4.0');
+ assert.equal((await call('integrations',{workflow:'video'})).version,'0.9.2');
+ assert.equal((await call('weight_check',{supplierUrl:fixture.supplierUrl,packedGramsPerPiece:400})).status,'REJECTED');
+ assert.equal((await call('alibaba_source',{action:'search',products:[sourcingProduct]})).status,'SEARCH_REQUIRED');
+ assert.equal((await call('alibaba_source',{action:'evaluate',products:[{...sourcingProduct,offers:[sourcingOffer]}]})).results[0].bestOffer.markets.TD.suggestedPrice,22000);
  const m=await call('pricing',{unitCostUsd:1.55,packedGramsPerPiece:60});assert.equal(m.markets.TD.suggestedPrice,22000);
- const records=await call('submit_batch',{actor:'synthetic-test',entries:[{candidate:example},{candidate:{...example,name:'Different test name',supplierUrl:'https://www.alibaba.com/product-detail/Other_1234567891.html',ads:[]}}]});
+ const records=await call('submit_batch',{actor:'synthetic-test',entries:[{candidate:example},{candidate:{...example,name:'Different test name',supplierUrl:'https://www.alibaba.com/product-detail/Other_1234567891.html',ads:[],moq:100}}]});
  assert.equal(records.results[0].qa,'ELIGIBLE');assert.equal(records.results[1].qa,'HOLD');
- assert.equal((await call('creative_queue',{action:'claim',kind:'video',worker:'test'})).task,null);
- const single=await call('candidate',{id:records.results[0].id});assert.equal(single.qa.score,8);
- console.log('PASS real stdio MCP: 18 tools, batch intake, pricing, QA, and blocked creative queue');
+ assert.equal(records.results[0].queuedTasks.length,2);assert.equal(records.results[1].queuedTasks.length,0);
+ assert.equal((await call('creative_queue',{action:'claim',kind:'video',worker:'test',candidateId:records.results[1].id})).task,null);
+ assert.equal((await call('creative_queue',{action:'claim',kind:'video',worker:'test',candidateId:records.results[0].id})).candidateId,records.results[0].id);
+ assert.equal((await call('product_start',{supplierUrl:fixture.supplierUrl})).status,'EXISTING');
+ const single=await call('candidate',{id:records.results[0].id});assert(!("score" in single.qa));
+ console.log('PASS real stdio MCP: 26 tools, batch intake, pricing, QA, automatic eligible queue and blocked HOLD');
  }finally{await client.close();eng.db.close();fs.rmSync(dir,{recursive:true,force:true});}
 }
 main().catch(e=>{console.error(e.stack);process.exitCode=1;});

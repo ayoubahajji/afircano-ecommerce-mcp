@@ -1,10 +1,28 @@
 {
-  "version": "public-example-v1",
+  "version": "public-example-v2",
+  "productForms": {
+    "allowed": [
+      "liquid",
+      "cream",
+      "cosmetic"
+    ],
+    "allowCosmeticPowder": true,
+    "excluded": [
+      "battery",
+      "solar",
+      "supplement"
+    ]
+  },
   "ratesNote": "Illustrative configuration, not actual provider quotes, not live exchange rates or a recommendation. Replace rates, service, freight and decision thresholds with your verified business inputs.",
   "cpdUsd": 10,
   "targetContributionUsd": 10,
   "testPieces": 20,
   "preferredPackedGramsPerOffer": 250,
+  "sweetSpotGramsPerOffer": 200,
+  "airCargoVolumetricDivisorCm3PerKg": 5000,
+  "airCargoReferenceUsdPerKg": 20,
+  "maxFlowVideoCreditsPerProductRevision": 20,
+  "automaticCreativeQueue": true,
   "maxPackedGramsPerOfferExclusive": 350,
   "minBundleCostUsd": 1,
   "maxBundleCostUsd": 3.5,
@@ -39,7 +57,7 @@
       "maxPrice": 30000
     },
     "CI": {
-      "name": "Côte d’Ivoire",
+      "name": "C\u00f4te d\u2019Ivoire",
       "currency": "XOF",
       "fx": 650,
       "service": 4500,
@@ -48,6 +66,8 @@
       "maxPrice": 30000
     }
   },
-  "excludedNames": [],
+  "excludedNames": [
+    "synthetic excluded example"
+  ],
   "excludedJobsOrProducts": []
 }

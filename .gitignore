@@ -10,3 +10,6 @@ drafts/
 *.local.json
 __pycache__/
 .DS_Store
+
+youcan-mcp/private/
+private/

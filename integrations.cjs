@@ -1,27 +1,30 @@
 'use strict';
+const footagePolicy=require('./footage.cjs');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {policy}=require('./core.cjs');
 const schema=require('./youcan-schema-keys.json');
 const {validatePage}=require('./landing.cjs');
 const lower=s=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().trim();
 const pricePattern=/\b(?:FCFA|XAF|XOF|GNF|USD|CFA|francs?\s*(?:cfa)?|prix\s*[:=]|\d[\d\s.,]*\s*(?:€|\$|euros?|dollars?))\b|[€$]\s*\d/i;
 const refs={
- youcan:{mode:'connected Codex store connector',status:'optional connector; verify own account and current schema',read:['get_store_info','get_product_by_sku','get_product','get_page_builder_schema','get_page_builder','list_store_images','get_checkout_fields','get_checkout_settings','get_market_countries','list_orders','get_order','get_profits'],write:['upload_store_image','create_product','create_builder_page','update_page_builder','update_page','update_product','update_order_status'],guard:'Confirm seller before every create/update/delete. Hidden creation requires authorization; preview existing page with preview_page_builder; visible update publishes immediately. Return saved IDs.'},
- google_flow:{mode:'registered local MCP',status:'optional; check own project and credit balance',tools:['flow_status','flow_agent_images','flow_generate','flow_wait','flow_assets','flow_download'],guard:'Use one approved batch, single output per scene, explicit credit caps. Generated product footage is not evidence of real product performance. Review every asset.'},
- google_voice:{mode:'registered local MCP and shared module used by voice_batch',status:'optional; verify availability in own account',tools:['voice_status','voice_generate'],guard:'Use approved scripts; check no-key state; no billing change or alternate voice provider.'},
- cutline_fast:{mode:'registered local MCP',status:'optional; compatible separately installed runtime required',tools:['draft_ad','job','inspect','deliver','batch','projects','reference'],guard:'Review actual audio, captions, footage and contact sheet before delivery. Current revision required.'},
- cutline_studio:{mode:'registered native editor MCP',status:'optional; separate installation required',guard:'Use only when detailed native editing exceeds Cutline Fast; read capabilities/guide.'},
- afircano_engine:{mode:'local policy, queue and orchestration',tools:['pricing','qa_check','submit_batch','pipeline','creative_queue','landing_design','landing_assets','landing_draft','landing_validate','video_plan','media_handoff','voice_batch','youcan_handoff','research','campaign','integrations'],guard:'8/8 eligible, current evidence and owner CLI approval before creative claims.'}
+ youcan:{mode:'connected Codex store connector',status:'Optional; connect and verify your own store',read:['get_store_info','get_product_by_sku','get_product','get_page_builder_schema','get_page_builder','list_store_images','get_checkout_fields','get_checkout_settings','get_market_countries','list_orders','get_order','get_profits'],write:['upload_store_image','create_product','create_builder_page','update_page_builder','update_page','update_product','update_order_status'],guard:'Confirm seller before every create/update/delete. Hidden creation requires authorization; preview existing page with preview_page_builder; visible update publishes immediately. Return saved IDs.'},
+ chatgpt_images:{mode:'Built-in Codex image generation for every landing visual',tools:['image_gen.imagegen']},
+ google_flow:{mode:'registered local MCP',status:'Optional; sign in and check project and credits',tools:['flow_status','flow_generate','flow_wait','flow_assets','flow_download'],guard:'Video insert only. Use one policy-capped batch, single output per scene, explicit credit caps. Generated product footage is not evidence of real product performance. Review every asset.'},
+ google_voice:{mode:'registered local MCP and shared module used by voice_batch',status:'Optional; configure and verify local session',tools:['voice_status','voice_generate'],guard:'Use validated scripts; check no-key state; no billing change or alternate voice provider.'},
+ cutline_fast:{mode:'registered local MCP',status:'configured and fixture-tested',tools:['draft_ad','job','inspect','deliver','batch','projects','reference'],guard:'Review actual audio, captions, footage and contact sheet before delivery. Current revision required.'},
+ cutline_studio:{mode:'registered native editor MCP',status:'configured',guard:'Use only when detailed native editing exceeds Cutline Fast; read capabilities/guide.'},
+ afircano_engine:{mode:'local policy, queue and orchestration',tools:['workflow_run','media_run','product_start','alibaba_source','weight_check','pricing','qa_check','submit_batch','pipeline','creative_queue','landing_design','landing_assets','landing_draft','landing_validate','video_plan','media_handoff','voice_batch','youcan_handoff','research','campaign','integrations'],guard:'supply pass current evidence automatically queues creative claims; no routine owner review.'}
 };
 function integrations({workflow='overview'}={}){
  const routes={
-  overview:['research → submit_batch → owner approval → creative_queue','landing: landing_design → Google Flow → landing_assets → YouCan hosted images → landing_draft/landing_validate → youcan_handoff → hidden page/preview','video: media_handoff (if needed) → voice_batch → video_plan → Cutline Fast draft_ad/inspect/deliver','campaign: YouCan order data + authorized ad metrics → campaign'],
-  landing:['Read live YouCan product, exact price, current schema and checkout settings','Claim approved landing task; landing_design prepares four distinct product-specific scenes, exact price and Flow batch','Run returned Flow call, wait/download, check image identity and optimize with landing_assets','Reuse or upload authorized public HTTPS assets through YouCan; local Flow paths are not public URLs','landing_draft → landing_validate → youcan_handoff → seller confirms hidden page creation → create_builder_page → preview_page_builder → verify → separate publish approval'],
-  video:['Claim approved video task; use real authorized product motion footage or approved Flow shots for illustrative scenes','media_handoff(video) only if needed; budget approval then Flow generate/wait','Approve two distinct scripts → voice_batch (or direct Google Voice) → local WAVs','video_plan → Cutline Fast draft_ad → job → inspect(contactSheet:true) → review actual audio/captions → deliver'],
+  overview:['workflow_run(start/advance) → automatic supply pass queue → media_run jobs; legacy tools for exceptions','landing: landing_design → ChatGPT Images → landing_assets → YouCan hosted images → landing_draft/landing_validate → youcan_handoff → hidden page/preview','video: media_handoff (if needed) → voice_batch → video_plan → Cutline Fast draft_ad/inspect/deliver','campaign: YouCan order data + authorized ad metrics → campaign'],
+  landing:['Read live YouCan product, exact price, current schema and checkout settings','Claim eligible landing task; landing_design prepares four distinct product-specific scenes, exact price and ChatGPT Images prompts','Use image_gen.imagegen with the product reference for each role, check image identity and optimize with landing_assets','Reuse or upload authorized public HTTPS assets through YouCan; local image paths are not public URLs','landing_draft → landing_validate → youcan_handoff → provider-required store authorization → create_builder_page → preview_page_builder → verify → separate publish approval'],
+  video:['media_run(footage) → inspect Facebook Ad Library videos, document rights and run destination saturation → real product footage first. Optional single 5s Flow hook or gap','media_handoff(video) only if needed; verify included-credit balance and fixed policy cap then Flow generate/wait','Validate two distinct scripts → voice_batch (or direct Google Voice) → local WAVs','video_plan → Cutline Fast draft_ad → job → inspect(contactSheet:true) → review actual audio/captions → deliver'],
   orders:['Read YouCan list_orders/get_order only for necessary records; verify current status and country','Use campaign metrics only for same cohort, never infer paid/delivered orders from leads','No automatic fulfillment, status changes, refunds or customer messages; seller confirmation required'],
-  research:['research(begin) → authorized research → research(finish) → submit_batch → QA evidence review','Use Flow only after owner approval; synthetic footage is never QA evidence']
+  research:['research(begin) → authorized research → research(finish) → alibaba_source(search/evaluate) → submit_batch → QA evidence review','Reject overweight offers immediately; hold missing supplier packaging specs. Use Flow only after automatic eligibility and within configured included credits; synthetic footage is never QA evidence']
  };
  if(!routes[workflow])throw Error('Unknown workflow');
- return {version:'0.4.0',workflow,connections:refs,steps:routes[workflow],note:'Provider entries describe optional integrations, not live health checks. Codex calls connected YouCan/Flow/Cutline tools directly using the handoff; voice_batch invokes the shared local Google Voice module. No remote YouCan credentials are stored.'};
+ return {version:'0.9.2',workflow,connections:refs,steps:routes[workflow],note:'Verified observations are dated, not live health checks. Codex calls connected YouCan/Flow/Cutline tools directly using the handoff; voice_batch invokes the shared local Google Voice module. No remote YouCan credentials are stored.'};
 }
 function verifyScripts(scripts){
  if(scripts.length!==2)throw Error('Exactly two angle scripts required.');
@@ -33,22 +36,35 @@ function verifyScripts(scripts){
 }
 function makeMediaHandoff(operations,a){
  const mode=a.mode,kind=mode==='images'?'landing_page':'video';
- const {r}=operations.task(a.taskId,a.worker,kind);
+ const {r,c}=operations.task(a.taskId,a.worker,kind);
  const base='afircano-'+r.id.slice(0,8)+'-r'+r.revision;
  if(mode==='images'){
   if(a.scenes.length!==4||new Set(a.scenes.map(s=>lower(s.prompt))).size!==4)throw Error('Exactly four distinct image prompts required.');
   if(a.scenes.some(s=>s.maxCredits!==undefined&&s.maxCredits!==0))throw Error('Images must not allocate video credits.');
   const reference=a.referenceImage;
   if(!reference||!path.isAbsolute(reference)||!fs.statSync(reference).isFile())throw Error('Provide a real authorized local exact-product reference image.');
-  return {status:'plan_only',tool:'google_flow.flow_agent_images',args:{project:base+'-landing',aspect_ratio:'9:16',scenes:a.scenes.map(s=>s.prompt),references:[{name:'exact_product',image:reference,kind:'object'}],scene_references:a.scenes.map(()=>['exact_product'])},next:'Confirm image generation; Flow status then run batch, wait, check four distinct assets, verify product packaging and use authorized hosting/YouCan uploads. No product-performance claim from synthetic imagery.'};
+  return {status:'plan_only',tool:'image_gen.imagegen',calls:a.scenes.map(s=>({prompt:'Portrait 2:3. Preserve the exact reference product. '+s.prompt,referenced_image_paths:[reference]})),next:'Codex runs each call using ChatGPT Images. Inspect and pass the four files to landing_assets.'};
  }
- if(!Number.isInteger(a.totalCreditCap)||a.totalCreditCap<0)throw Error('Explicit nonnegative total credit cap required.');
+ const saved=operations.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviewed_videos'").get()&&operations.db.prepare('SELECT plan FROM reviewed_videos WHERE candidate_id=? AND revision=?').get(r.id,r.revision);
+ if(saved){const sat=require('./saturation.cjs');sat.init(operations.db);const plan=sat.adapt(JSON.parse(saved.plan),sat.read(operations.db,r,a.country));if(!plan.newAngles)throw Error('Both French originals already available');c.reviewedAds=plan.pool;}
+ footagePolicy.check(c,a.source);
+ footagePolicy.purpose.parse(a.purpose);
+ if(!a.reason?.trim()||a.scenes.length!==1)throw Error('Explain one specific missing shot or stronger hook. Only one Flow clip is permitted.');
+ const scene=a.scenes[0];
+ if((scene.duration!==undefined&&scene.duration!==5)||(scene.model&&scene.model!=='Omni 1.2 Flash'))throw Error('Use a single 5-second Omni 1.2 Flash insert');
+ const cap=a.totalCreditCap??policy.maxFlowVideoCreditsPerProductRevision;
+ if(!Number.isInteger(cap)||cap<0||cap>policy.maxFlowVideoCreditsPerProductRevision)throw Error('Total credit cap exceeds configured per-product policy or is invalid.');
  if(a.scenes.some(s=>!Number.isInteger(s.maxCredits)||s.maxCredits<0))throw Error('Each video scene requires a credit cap.');
  const total=a.scenes.reduce((n,s)=>n+s.maxCredits,0);
- if(total>a.totalCreditCap)throw Error('Sum of per-scene caps exceeds total credit cap.');
- const scenes=a.scenes.map(s=>({prompt:s.prompt,type:'video',aspect_ratio:'9:16',duration:s.duration||8,resolution:s.resolution||'720p',model:s.model||'Veo 3.1 - Lite',max_credits:s.maxCredits,variants:1,retries:0}));
+ if(total>cap)throw Error('Sum of per-scene caps exceeds total credit cap.');
+ const scenes=a.scenes.map(s=>({prompt:s.prompt,type:'video',aspect_ratio:'9:16',duration:5,resolution:s.resolution||'720p',model:'Omni 1.2 Flash',max_credits:s.maxCredits,variants:1,retries:0}));
  if(scenes.some(s=>s.model==='Veo 3.1 - Lite'&&![4,6,8].includes(s.duration)))throw Error('Veo Lite requires 4, 6 or 8 seconds.');
- return {status:'plan_only',tool:'google_flow.flow_generate',args:{project:base+'-motion',max_credits:0,scenes},totalMaximumCredits:total,approvedBudgetRequired:true,next:'Show maximum credit total and prompts to user; check Flow status; only queue after approval; wait for job IDs and inspect every shot. No auto retries. Do not use synthetic product demo as verified performance evidence.'};
+ const plan={purpose:a.purpose,reason:a.reason,source:a.source,tool:'google_flow.flow_generate',args:{project:base+'-motion',max_credits:0,scenes},totalMaximumCredits:total,policyCreditCap:cap};
+ const planFile=path.join(operations.folder(r),'flow-video-plan.json');
+ // One capped video batch per candidate revision; never issue a second spend plan silently.
+ try{fs.writeFileSync(planFile,JSON.stringify(plan,null,2),{flag:'wx'});}
+ catch(e){if(e.code!=='EEXIST')throw e;const existing=JSON.parse(fs.readFileSync(planFile,'utf8'));if(JSON.stringify(existing)!==JSON.stringify(plan))throw Error('A Flow video budget is already reserved for this revision. Resume its existing jobs; do not issue a second batch.');return {status:'resume_existing_plan',planFile,totalMaximumCredits:total,next:'Check existing project jobs/assets before any further call; do not enqueue duplicate jobs.'};}
+ return {status:'plan_only',...plan,planFile,approvedBudgetRequired:false,next:'Check Flow status and included-credit balance; queue within policy cap without routine user confirmation; wait for job IDs and inspect every shot. Do not submit the same plan twice. No auto retries. Do not use synthetic product demo as verified performance evidence.'};
 }
 function handoffYoucan(operations,a){
  const {r}=operations.task(a.taskId,a.worker,'landing_page');
@@ -71,12 +87,11 @@ function handoffYoucan(operations,a){
  const args={name:config.name.slice(0,60),slug:manifest.slug,visibility:false,settings:page.settings,sections:page.sections};
  const payloadFile=path.join(path.dirname(file),'youcan-create-hidden.json');
  fs.writeFileSync(payloadFile,JSON.stringify(args,null,2));
- return {status:'prepared_not_sent',tool:'youcan.create_builder_page',payloadFile,schemaObservedOn:schema.observedOn,sectionCount:page.sections.length,price:manifest.price,currency:manifest.currency,productId:config.product_id,visibility:false,knownKeysValidated:true,approvalRequired:true,next:'Confirm store/product/backend price and live schema; get seller authorization before create. Read the exact payload file and pass it to the connected YouCan tool. Preview returned page ID and verify checkout/visuals; schema key validation is not a live API acceptance or publication.' ,...(a.includePayload?{args}:{})};
+ return {status:'prepared_not_sent',tool:'youcan.create_builder_page',payloadFile,schemaObservedOn:schema.observedOn,sectionCount:page.sections.length,price:manifest.price,currency:manifest.currency,productId:config.product_id,visibility:false,knownKeysValidated:true,providerAuthorizationRequired:true,next:'Verify store/product/backend price and live schema; honor the connected provider’s seller-authorization requirement before create. Read the exact payload file and pass it to the connected YouCan tool. Preview returned page ID and verify checkout/visuals; schema key validation is not a live API acceptance or publication.' ,...(a.includePayload?{args}:{})};
 }
 let voiceBusy=false;
 async function voiceBatch(operations,a,adapter){
  operations.task(a.taskId,a.worker,'video');verifyScripts(a.scripts);
- if(a.allowGeneration!==true)throw Error('User script/generation approval required.');
  if(voiceBusy)throw Error('Voice batch already running.');
  voiceBusy=true;const results=[];
  try{
@@ -89,7 +104,7 @@ async function voiceBatch(operations,a,adapter){
    results.push({angle:s.angle,voiceover:result.file,durationSeconds:result.durationSeconds,voiceSource:'google_ai_voice'});
   }
   return {status:'complete',results,next:'Supply each WAV plus authorized distinct opening footage to video_plan. Review spoken French before delivery.'};
- }catch(e){return {status:results.length?'partial':'blocked',results,error:String(e.message).slice(0,500),next:'Do not retry successful angles. Resolve the stated issue; use direct Google Voice MCP only for missing approved scripts.'};}
+ }catch(e){return {status:results.length?'partial':'blocked',results,error:String(e.message).slice(0,500),next:'Do not retry successful angles. Resolve the stated issue; use direct Google Voice MCP only for missing validated scripts.'};}
  finally{voiceBusy=false;}
 }
 module.exports={integrations,makeMediaHandoff,handoffYoucan,verifyScripts,voiceBatch};

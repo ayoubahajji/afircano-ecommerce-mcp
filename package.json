@@ -1,6 +1,6 @@
 {
   "name": "afircano-ecommerce-mcp",
-  "version": "0.4.1",
+  "version": "0.9.2",
   "private": true,
   "description": "Open-source MCP-first e-commerce research, unit economics, landing pages and creative workflows",
   "license": "MIT",
@@ -10,12 +10,14 @@
   },
   "scripts": {
     "start": "node server.cjs",
-    "test": "node test.cjs",
+    "test": "node test.cjs && node fast-test.cjs && node youcan-mcp/test.cjs",
     "owner": "node owner.cjs",
     "voice": "node voice-server.cjs",
     "cutline": "node cutline-server.cjs",
     "doctor": "node doctor.cjs",
-    "test:portable": "node portable-test.cjs"
+    "test:portable": "node portable-test.cjs",
+    "youcan": "node youcan-mcp/server.cjs",
+    "youcan:login": "node youcan-mcp/login.cjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

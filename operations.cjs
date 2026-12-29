@@ -1,15 +1,15 @@
 'use strict';
+const footagePolicy=require('./footage.cjs');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),{spawnSync}=require('node:child_process');
-const {policy,price,qa,validDate,ageDays,adId}=require('./core.cjs');
+const {policy,price,qa,currentEligibility,validDate,ageDays,adId}=require('./core.cjs');
 const {validatePage}=require('./landing.cjs');
 const ops=JSON.parse(fs.readFileSync(process.env.AFIRCANO_OPERATIONS||path.join(__dirname,'operating-policy.json'),'utf8'));
-const dateNow=()=>new Intl.DateTimeFormat('en-CA',{timeZone:process.env.AFIRCANO_TIMEZONE||ops.timezone||'UTC',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const dateNow=()=>new Intl.DateTimeFormat('en-CA',{timeZone:process.env.AFIRCANO_TIMEZONE||'UTC',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const now=()=>new Date().toISOString();
 const round=n=>Math.round(n*100)/100;
 const ratio=(a,b)=>b>0?round(a/b):null;
 const topics=[['réparation vêtement sans couture','fermeture éclair réparation','bouton fixation'],['moustiquaire réparation','protection insectes maison','joint porte poussière'],['ustensile cuisine manuel','couper légumes sans électricité','aiguisage couteau'],['outil entretien maison','réparer sans outils','accessoire quotidien']];
-const targets=ops.launchOrder,sourceMarkets=ops.research.markets.filter(x=>!targets.includes(x));
-if(!targets.length)throw Error('Configure at least one launch market.');
+const targets=['TD','BF','ML','CI'],sourceMarkets=['FR','BE','US'];
 const norm=s=>String(s).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().trim();
 function researchQueries(day,slot){const index=Math.floor(Date.parse(day)/86400000),topic=topics[(index+slot-1)%topics.length];const markets=[targets[(index+2*(slot-1))%4],targets[(index+2*(slot-1)+1)%4],sourceMarkets[(index+slot-1)%3]];return markets.flatMap((m,i)=>{const city=ops.cities[m],q=city?topic[i]+' paiement à la livraison '+city:topic[i];return [{market:m,query:q,url:'https://www.facebook.com/ads/library/?'+new URLSearchParams({active_status:'active',ad_type:'all',country:m,is_targeted_country:'false',media_type:'video',q,search_type:'keyword_unordered'}).toString()}];});}
 function performance(a){
@@ -49,7 +49,7 @@ class Operations{
  `);}
  research(a){
   if(a.action==='status')return {runs:this.db.prepare('SELECT id,day,slot,status,ended,note FROM research_runs ORDER BY day DESC,slot DESC LIMIT 14').all(),observations:this.db.prepare('SELECT COUNT(*) AS n FROM ad_observations').get().n,policy:ops.research};
-  if(a.action==='begin')return this.engine.transaction(()=>{const day=dateNow();const runs=this.db.prepare('SELECT * FROM research_runs WHERE day=? ORDER BY slot').all(day);const open=runs.find(r=>r.status==='running');if(open)return {runId:open.id,status:'already_running',queries:JSON.parse(open.queries)};if(runs.some(r=>r.status==='blocked'))return {status:'paused_after_block',day,note:'Do not retry or bypass provider limit today.'};if(runs.length>=ops.research.maxRunsPerDay)return {status:'daily_limit',day};const slot=runs.length+1,id=crypto.randomUUID(),queries=researchQueries(day,slot);this.db.prepare('INSERT INTO research_runs(id,day,slot,status,queries,started) VALUES(?,?,?,?,?,?)').run(id,day,slot,'running',JSON.stringify(queries),now());return {runId:id,day,slot,queries,brief:'Use authorized Ad Library access only. Record observed ads, not copied media. Track launch dates/advertisers/pages. Find distinct SKUs doing the same job. Empty or blocked response: stop. Do not fabricate evidence or bypass restrictions.'};});
+  if(a.action==='begin')return this.engine.transaction(()=>{const day=dateNow();const runs=this.db.prepare('SELECT * FROM research_runs WHERE day=? ORDER BY slot').all(day);const open=runs.find(r=>r.status==='running');if(open)return {runId:open.id,status:'already_running',queries:JSON.parse(open.queries)};if(runs.some(r=>r.status==='blocked'))return {status:'paused_after_block',day,note:'Do not retry or bypass provider limit today.'};if(runs.length>=ops.research.maxRunsPerMalaysiaDay)return {status:'daily_limit',day};const slot=runs.length+1,id=crypto.randomUUID(),queries=researchQueries(day,slot);this.db.prepare('INSERT INTO research_runs(id,day,slot,status,queries,started) VALUES(?,?,?,?,?,?)').run(id,day,slot,'running',JSON.stringify(queries),now());return {runId:id,day,slot,queries,brief:'Use authorized Ad Library access only. Record observed ads, not copied media. Track launch dates/advertisers/pages. Find distinct SKUs doing the same job. Empty or blocked response: stop. Do not fabricate evidence or bypass restrictions.'};});
   if(a.action==='finish')return this.engine.transaction(()=>{const r=this.db.prepare('SELECT * FROM research_runs WHERE id=?').get(a.runId);if(!r||r.status!=='running')throw Error('Research run not open');if(!['complete','empty','blocked'].includes(a.outcome))throw Error('Invalid outcome');if(a.outcome!=='complete'&&(a.observations||[]).length)throw Error('Use complete when observed ads are present.');let saved=0;for(const o of a.observations||[]){const aid=adId(o.adUrl);if(!aid||!validDate(o.launchDate)||ageDays(o.launchDate,r.day)<0||ageDays(o.launchDate,r.day)===Infinity)throw Error('Invalid ad ID or launch date');this.db.prepare('INSERT INTO ad_observations(ad_id,market,observed_on,launch_date,active,video,advertiser,job,landing_url,source_url,reviewer,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(ad_id,market,observed_on) DO UPDATE SET active=excluded.active,video=excluded.video,advertiser=excluded.advertiser,job=excluded.job,landing_url=excluded.landing_url,source_url=excluded.source_url,reviewer=excluded.reviewer,notes=excluded.notes').run(aid,o.market,r.day,o.launchDate,+o.active,+o.video,o.advertiser,o.job,o.landingPageUrl,o.adUrl,o.reviewer,o.notes||'');saved++;}
    this.db.prepare('UPDATE research_runs SET status=?,ended=?,note=? WHERE id=?').run(a.outcome,now(),a.note||'',r.id);return {runId:r.id,status:a.outcome,observationsSaved:saved};});
   if(a.action==='signals'){
@@ -65,7 +65,7 @@ class Operations{
   // Store immutable daily snapshots; exact duplicates are idempotent, differing snapshots require distinct cohort keys.
   return this.engine.transaction(()=>{const existing=this.db.prepare('SELECT payload,snapshot_id FROM campaign_snapshots WHERE campaign_key=? AND country=? AND as_of=?').get(a.campaignKey,a.country,a.asOf);const encoded=JSON.stringify(a.metrics);if(existing){if(existing.payload!==encoded)throw Error('A different snapshot already exists; use a distinct cohort key, do not overwrite history.');return {snapshotId:existing.snapshot_id,...measured,duplicate:true};}const id=crypto.randomUUID();this.db.prepare('INSERT INTO campaign_snapshots(snapshot_id,campaign_key,country,as_of,payload,created) VALUES(?,?,?,?,?,?)').run(id,a.campaignKey,a.country,a.asOf,encoded,now());return {snapshotId:id,...measured};});
  }
- task(taskId,worker,kind){const t=this.db.prepare('SELECT * FROM tasks WHERE id=?').get(taskId);if(!t||t.status!=='claimed'||t.worker!==worker||t.kind!==kind)throw Error('Claim the matching creative task first.');const r=this.engine.row(t.candidate_id),c=JSON.parse(r.payload),q=qa(c);if(r.decision!=='approved'||r.approved_policy!==policy.version||r.approved_revision!==r.revision||t.candidate_revision!==r.revision||q.status!=='ELIGIBLE')throw Error('Approval or evidence no longer current.');return {r,c,q,t};}
+ task(taskId,worker,kind){const t=this.db.prepare('SELECT * FROM tasks WHERE id=?').get(taskId);if(!t||t.status!=='claimed'||t.worker!==worker||t.kind!==kind)throw Error('Claim the matching creative task first.');const r=this.engine.row(t.candidate_id),c=JSON.parse(r.payload),q=qa(c);if(!currentEligibility(r,q)||t.candidate_revision!==r.revision)throw Error('Automatic eligibility or evidence no longer current.');return {r,c,q,t};}
  folder(r){const d=path.join(this.root,r.id,'revision-'+r.revision);fs.mkdirSync(d,{recursive:true,mode:0o700});return d;}
  landing(a){
   const {r,c,q}=this.task(a.taskId,a.worker,'landing_page'),m=q.pricing.markets[a.country];if(!m)throw Error('Unsupported country');
@@ -86,19 +86,22 @@ class Operations{
  }
  video(a){
   const {r,c}=this.task(a.taskId,a.worker,'video');
-  if(a.angles.length!==2)throw Error('Exactly two angles required');
+  if(a.angles.length+(a.originals?.length||0)!==2)throw Error('Exactly two final versions required');
+  const reviewed=this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reviewed_videos'").get()&&this.db.prepare('SELECT plan FROM reviewed_videos WHERE candidate_id=? AND revision=?').get(r.id,r.revision);
+  if(reviewed)c.reviewedAds=JSON.parse(reviewed.plan).pool;
+  footagePolicy.validate(c,a.angles);
   const [x,y]=a.angles;
   const forbidden=/\b(?:FCFA|XAF|XOF|GNF|USD|CFA|francs?\s*(?:cfa)?|prix\s*[:=]|\d[\d\s.,]*\s*(?:€|\$|euros?|dollars?))\b|[€$]\s*\d/i;
   const uniqueWords=s=>new Set(norm(s).split(/\W+/).filter(Boolean));
-  const X=uniqueWords(x.script),Y=uniqueWords(y.script),intersection=[...X].filter(w=>Y.has(w)).length,union=new Set([...X,...Y]).size;
-  if(norm(x.hook)===norm(y.hook)||norm(x.angle)===norm(y.angle)||intersection/Math.max(1,union)>.75)throw Error('Angles or scripts are too similar.');
-  const hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+  if(y){const X=uniqueWords(x.script),Y=uniqueWords(y.script),intersection=[...X].filter(w=>Y.has(w)).length,union=new Set([...X,...Y]).size;
+  if(norm(x.hook)===norm(y.hook)||norm(x.angle)===norm(y.angle)||intersection/Math.max(1,union)>.75)throw Error('Angles or scripts are too similar.');}
+  const hash=f=>{const h=crypto.createHash('sha256'),fd=fs.openSync(f,'r'),buf=Buffer.allocUnsafe(1024*1024);try{let n;while((n=fs.readSync(fd,buf,0,buf.length,null))>0)h.update(buf.subarray(0,n));return h.digest('hex');}finally{fs.closeSync(fd);}};
   const file=(f)=>{if(!path.isAbsolute(f)||!fs.statSync(f).isFile())throw Error('Local file missing: '+f);return f;};
   for(const t of a.angles){if(forbidden.test([t.script,t.hook,t.cta].join(' ')))throw Error('Country or currency-dependent pricing found in script/hook/CTA');for(const f of [...t.footage,t.voiceover,...(t.musicFile?[t.musicFile]:[])])file(f);if(t.voiceSource!=='google_ai_voice')throw Error('Use supplied French Google AI Voice recording.');if(!t.rightsNote.trim())throw Error('Source rights note required.');}
-  if(hash(x.footage[0])===hash(y.footage[0]))throw Error('Two angles must have different opening footage.');
+  if(y&&hash(x.footage[0])===hash(y.footage[0]))throw Error('Two angles must have different opening footage.');
   const folder=this.folder(r),dest=path.join(folder,'video-'+crypto.randomUUID().slice(0,8));fs.mkdirSync(dest,{recursive:true});
-  const jobs=a.angles.map((t,i)=>({angle:t.angle,hook:t.hook,script:t.script,voiceSource:t.voiceSource,rightsNote:t.rightsNote,tool:'cutline_fast.draft_ad',args:{name:c.name+' — Angle '+(i+1),ratio:'9:16',footage:t.footage,voiceover:t.voiceover,removeSilence:false,shotLength:2.5,reuseFootage:false,captions:'auto',language:'fr',motionOnly:true,framing:'cover',cta:{text:t.cta,seconds:3},...(t.musicFile?{musicFile:t.musicFile,musicVolume:7}:{})}}));
-  const manifest={candidateId:r.id,revision:r.revision,status:'plan_only',jobs,qaRequired:['Verify first 3 seconds are distinct moving hooks','Verify no prices/currencies in actual voice, captions or baked-in footage','Verify 1080x1920 full frame without hiding product/demonstrations','Verify audio has no original competitor speech/music; authorized voice only','Verify actual footage matches script and ad claims; manually review crops','Verify caption readability, music below voice, safe CTA and complete exports'],note:'This writes job plans, not videos. Use existing Cutline Fast MCP; inspect each draft and export at height 1920. Script text checks do not verify audio content.'};
+  const jobs=a.angles.map((t,i)=>({angle:t.angle,hook:t.hook,script:t.script,voiceSource:t.voiceSource,rightsNote:t.rightsNote,source:t.source,flowInsert:t.flowInsert,tool:'cutline_fast.draft_ad',args:{name:c.name+' — Angle '+(i+1),ratio:'9:16',footage:footagePolicy.compose(t,dest),voiceover:t.voiceover,removeSilence:false,shotLength:2.5,reuseFootage:false,captions:'auto',language:'fr',motionOnly:true,framing:'cover',cta:{text:t.cta,seconds:3},...(t.musicFile?{musicFile:t.musicFile,musicVolume:7}:{})}}));
+  const manifest={candidateId:r.id,revision:r.revision,status:'plan_only',originals:a.originals||[],jobs,qaRequired:['Verify first 3 seconds are distinct moving hooks','Verify no prices/currencies in actual voice, captions or baked-in footage','Verify 1080x1920 full frame without hiding product/demonstrations','Verify audio has no original competitor speech/music; authorized voice only','Verify actual footage matches script and ad claims; manually review crops','Verify caption readability, music below voice, safe CTA and complete exports'],note:'This writes job plans, not videos. Use existing Cutline Fast MCP; inspect each draft and export at height 1920. Script text checks do not verify audio content.'};
   const manifestPath=path.join(dest,'video-plan.json');fs.writeFileSync(manifestPath,JSON.stringify(manifest,null,2));return {manifestPath,...manifest};
  }
 }
