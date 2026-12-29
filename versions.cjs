@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
 const {z,str}=require('./schema.cjs'),{adId}=require('./core.cjs');
-const version=z.object({adUrl:z.string().url().refine(v=>!!adId(v),'Exact Facebook Ad Library ID required'),file:z.string().refine(path.isAbsolute),language:z.enum(['fr','en']),exactProduct:z.boolean(),rightsNote:str,reviewNote:str,creativeKey:str.optional()}).strict();
+const version=z.object({adUrl:z.string().url().refine(v=>!!adId(v),'Exact Facebook Ad Library ID required'),file:z.string().refine(path.isAbsolute),language:z.enum(['fr','en']),exactProduct:z.boolean(),rightsNote:str,reviewNote:str,creativeKey:str.optional(),hookDescription:str.optional(),hookSeconds:z.number().int().min(3).max(5).optional()}).strict();
 function plan(versions,probe,hash){
  const seen=new Set(),keys=new Set(),ids=new Set(),pool=[];
  for(const v of versions){
@@ -16,7 +16,7 @@ function plan(versions,probe,hash){
  return {pool,originals,newAngles:2-originals.length};
 }
 function describe(p){
- return {...(p.saturation?{saturation:p.saturation}:{}),keepFrench:p.originals.map(v=>v.file),newFrenchAngles:p.newAngles,distinctVideos:p.pool.length,next:!p.pool.length?'Find exact authorized product footage.':p.newAngles?'Pass only '+p.newAngles+' new French angle brief(s) to start_video. Use separate hooks.':'Call start_video without angles. Preserve both originals unchanged.'};
+ return {...(p.saturation?{saturation:p.saturation}:{}),keepFrench:p.originals.map(v=>v.file),refreshFrenchHooks:p.originals.map(v=>({adUrl:v.adUrl,file:v.file,seconds:v.hookSeconds||3})),newFrenchAngles:p.newAngles,distinctVideos:p.pool.length,next:!p.pool.length?'Find exact authorized product footage.':p.originals.length?'Call plan_french_hooks; generate only the same-concept opening(s) in Flow. Pass inspected frenchHooks and '+p.newAngles+' new French angle brief(s) to start_video. Preserve original French audio and body.':'Create two distinct French angles from English footage.'};
 }
 function segments(v,root){
  const dir=path.join(root,'shots-'+v.sha256),marker=path.join(dir,'ready.json');

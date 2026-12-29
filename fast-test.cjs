@@ -84,7 +84,7 @@ async function main(){
   const lookup=await media.run({action:'footage',candidateId:cid});assert.deepEqual(lookup.ads,[ads[0].url]);assert.equal(lookup.flow,'off_by_default');
   const source={origin:'facebook_ad_library',adUrl:ads[0].url,reviewNote:'Mock ad reviewed'};
   const synthetic=path.join(tmp,'five.mp4');
-  const generated=spawnSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=96x160:rate=30:duration=5','-f','lavfi','-i','anullsrc=d=5','-shortest','-y',synthetic]);assert.equal(generated.status,0);
+  const generated=spawnSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=96x160:rate=30:duration=5','-f','lavfi','-i','anullsrc=d=5','-metadata','comment=private fixture','-metadata','copyright=Fixture rights','-shortest','-y',synthetic]);assert.equal(generated.status,0);
   const fp=require('./footage.cjs');
   for(const purpose of ['stronger_hook','missing_insert']){
    const seq=fp.compose({footage,flowInsert:{file:synthetic,purpose,reason:'Test'}},tmp);
@@ -110,8 +110,10 @@ async function main(){
 
   const second=path.join(tmp,'alternate.mp4');
   assert.equal(spawnSync('ffmpeg',['-v','error','-i',synthetic,'-vf','hflip','-an',second]).status,0);
+  const hookA=path.join(tmp,'hook-a.mp4'),hookB=path.join(tmp,'hook-b.mp4');
+  for(const [f,c] of [[hookA,'red'],[hookB,'blue']])assert.equal(spawnSync('ffmpeg',['-v','error','-f','lavfi','-i',`color=${c}:s=96x160:r=30:d=4`,'-y',f]).status,0);
   const scripts=startVideo.angles.map(({angle,script,hook,cta})=>({angle,script,hook,cta}));
-  for(const [id,french,similar] of [[2,2],[1,1],[0,0],[3,0,4],[4,1,0],[5,1,3],[6,0,8]]){
+  for(const [id,french,similar] of [[2,2],[1,1],[0,0],[3,2,4],[4,2,0],[5,2,3],[6,2,8]]){
    const fixture={...JSON.parse(engine.row(cid).payload),name:'Language fixture '+id,sourceNote:'https://example-shop.test/products/test',supplierUrl:'https://www.alibaba.com/product-detail/Other_123450005'+id+'.html',ads:[]};
    const candidateId=engine.submit([{candidate:fixture}],'fixture')[0].id;
    const search=await media.run({action:'footage',candidateId});
@@ -138,7 +140,12 @@ async function main(){
    }
    assert.equal(plan.keepFrench.length,french);assert.equal(plan.newFrenchAngles,2-french);
    const before=voiceCount,prevDrafts=draftCount;
-   const created=await media.run({action:'start_video',candidateId,angles:scripts.slice(0,2-french)});
+   const frenchHooks=versions.filter(x=>x.exactProduct&&x.language==='fr').filter((x,i,a)=>a.findIndex(y=>y.file===x.file)===i).map((x,i)=>({adUrl:x.adUrl,file:[hookA,hookB][i],reviewNote:'Synthetic visual fixture'}));
+   if(french){
+    await assert.rejects(media.run({action:'start_video',candidateId,angles:scripts.slice(0,2-french)}),/one inspected/);
+    const hookPlan=await media.run({action:'plan_french_hooks',candidateId});assert.equal(hookPlan.args.scenes.length,french);assert(hookPlan.totalMaximumCredits<=20);assert.equal((await media.run({action:'plan_french_hooks',candidateId})).status,'resume_existing_plan');
+   }
+   const created=await media.run({action:'start_video',candidateId,angles:scripts.slice(0,2-french),frenchHooks});
    await media.active.get(created.jobId);const st=await media.run({action:'status',jobId:created.jobId});
    assert.equal(st.status,french===2?'REVIEW_EXPORTS':'REVIEW_DRAFTS',JSON.stringify(st));
    assert.equal(voiceCount-before,2-french);assert.equal(draftCount-prevDrafts,2-french);
@@ -146,10 +153,14 @@ async function main(){
     await media.run({action:'review_video',jobId:created.jobId,reviewed:true,reviewNote:'Fixture'});await media.active.get(created.jobId);
    }
    const finals=await media.run({action:'status',jobId:created.jobId});
-   assert.equal(finals.exports.length,2);assert.deepEqual(finals.exports.slice(0,french).map(o=>o.file),[synthetic,second].slice(0,french));
+   assert.equal(finals.exports.length,2);assert.deepEqual(finals.exports.slice(0,french).map(o=>o.sourceFile),[synthetic,second].slice(0,french));
+   for(const x of finals.exports.slice(0,french)){assert.notEqual(x.file,x.sourceFile);assert.equal(x.hookSeconds,3);assert(fs.existsSync(x.file+'.provenance.json'));assert.equal(x.mode,'french_hook_refresh');
+    const pp=JSON.parse(spawnSync('ffprobe',['-v','error','-show_format','-show_streams','-of','json',x.file],{encoding:'utf8'}).stdout);assert(!pp.format.tags.comment);if(x.sourceFile===synthetic){assert.equal(pp.format.tags.copyright,'Fixture rights');assert(pp.streams.some(s=>s.codec_type==='audio'));}
+    const tail=spawnSync('ffmpeg',['-v','info','-ss','3.2','-i',x.sourceFile,'-ss','3.2','-i',x.file,'-filter_complex','[0:v][1:v]psnr','-an','-f','null','-'],{encoding:'utf8'});assert.equal(tail.status,0);const psnr=tail.stderr.match(/average:([\d.]+|inf)/);assert(psnr&&Number(psnr[1])>30,'Body must match visual source after cut');
+   }
    assert.equal((await media.run({action:'finish_video',jobId:created.jobId,reviewed:true,reviewNote:'Fixture'})).status,'DONE');
   }
-  console.log('PASS saturation 0/3/4/8, dedup, country isolation, unknown/stale, store lookup, exact-match filtering, duplicate files, 2 FR / 1 FR / English-only and two final outputs');
+  console.log('PASS saturation 0/3/4/8, dedup, country isolation, unknown/stale, store lookup, exact-match filtering, duplicate files, 2 FR / 1 FR / English-only and two final outputs with refreshed French openings');
   // Actual MCP transport: compare default compact surface vs old complete schema exposure.
   const lists={};
   for(const surface of ['compact','full']){

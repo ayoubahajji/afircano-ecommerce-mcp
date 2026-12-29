@@ -33,11 +33,8 @@ function analyze(s,country,now=today()){
  return {country,checkedOn:s.checkedOn,level:n>=8?'crowded':n>=4?'high':n?'moderate':'low',
  similar:n,observed:seen.size,advertisers:stores.size,matchingTags:counts,
  unobservedAngles:(s.alternatives||[]).filter(x=>!angles.has(norm(x))).slice(0,3),
- brief:'Fresh 3–5s moving hook, real demo, local French narration, reordered shots and COD close if offered.',
- strategy:n>=8?'Try an unobserved use case or reconsider the offer. Draft two new angles.':
- n>=4?'Two new angles with different problems and openings. Keep real demo proof.':
- n?'Keep one available French control. Replace opening, narration and scene order for challengers.':
- 'One available French control plus a fresh challenger. No similar edits observed.'};
+ brief:'French originals: refresh only the 3–5s opening with the same truthful concept; keep the body and authorized French audio. English-only: two French angles.',
+ strategy:'Destination overlap is diagnostic only; do not rewrite the preserved French body or infer CPM.'};
 }
 function init(db){
  db.exec('CREATE TABLE IF NOT EXISTS creative_surveys(candidate_id TEXT,revision INTEGER,country TEXT,survey TEXT NOT NULL,PRIMARY KEY(candidate_id,revision,country))');
@@ -56,7 +53,7 @@ function read(db,r,country='CI',input){
 }
 function adapt(p,d){
  if(!p)return null;
- const originals=p.originals.slice(0,d.similar===null?2:d.similar>=4?0:1);
+ const originals=p.originals.slice(0,2);
  return {...p,originals,newAngles:2-originals.length,saturation:d};
 }
 function links(d,c,stores){

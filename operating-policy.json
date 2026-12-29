@@ -64,6 +64,9 @@
   "video": {
     "footagePriority": "facebook_ad_library",
     "flowVideoDefault": false,
+    "frenchHookRefresh": true,
+    "frenchHookReplacementSeconds": [3, 5],
+    "preserveAuthorizedFrenchAudioAndBody": true,
     "flowInsertSeconds": 5,
     "maxFlowInsertsPerRevision": 1,
     "angles": 2,

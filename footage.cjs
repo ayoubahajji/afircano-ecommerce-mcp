@@ -22,7 +22,7 @@ function lookup(c,storeName,db){
  }
  const url=(country,q)=>'https://www.facebook.com/ads/library/?'+new URLSearchParams({country,active_status:'active',ad_type:'all',media_type:'video',q,search_type:'keyword_unordered'});
  const stores=[...names].slice(0,4);
- return {priority:'facebook_ad_library',stores,search:(stores.length?stores:[c.name]).flatMap(q=>['FR','US'].map(m=>url(m,q))),ads:links,flow:'off_by_default',next:'Search store first, verify advertiser and exact SKU visually. Review language and reuse rights. Register distinct authorized videos via footage(versions). Check destination saturation. Follow the returned control count. Generate only the missing French angles.'};
+ return {priority:'facebook_ad_library',stores,search:(stores.length?stores:[c.name]).flatMap(q=>['FR','US'].map(m=>url(m,q))),ads:links,flow:'off_by_default',next:'Search store first, verify advertiser and exact SKU visually. Review language and reuse rights. Register distinct authorized videos via footage(versions). Check destination saturation. Use plan_french_hooks for each authorized French original, preserving body and French audio; generate only missing French angles.'};
 }
 function check(c,s){
  const v=source.parse(s);

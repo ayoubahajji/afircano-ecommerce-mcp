@@ -1,4 +1,4 @@
-# AFIRCANO E-commerce MCP v0.9.2
+# AFIRCANO E-commerce MCP v0.9.3
 
 Open-source MCP-first workflow for cash-on-delivery e-commerce. Codex provides research and creative judgment, while local code handles repeatable sourcing checks, unit economics, state, video planning, asset optimization and page construction.
 
@@ -32,23 +32,12 @@ Restart Codex. Ask it to run workflow_run with a product link. The default inter
 2. Gross packaged and volumetric weight determine chargeable freight. By default 350g and above is rejected for a whole offer. The example 20 USD/kg reference is configurable. The engine never fabricates missing quotes or weights.
 3. A supply pass queues the video and landing drafts. Missing demand or competition observations do not block draft preparation.
 4. media_run(footage): search the source advertiser in Meta Ad Library, inspect exact product match and obtain authorized footage. Use destinationSearch links and report reviewed saturation observations via media_run(saturation). Missing, partial or stale research remains unknown.
-5. media_run(start_video): follows the returned French control count and distinct angle plan. Local Google Voice and Cutline adapters require setup. Review actual drafts and renders. Flow insertion is optional and reserved only when justified.
+5. media_run(start_video): follows the returned French hook-refresh count and missing angle plan. Local Google Voice and Cutline adapters require setup. Review actual drafts and renders. Flow insertion is optional and reserved only when justified.
 6. media_run(start_images): returns four ChatGPT Images prompts and exact product reference. Generate hero, benefits, use and offer via the host image generator. Import local files via media_run(import_images) for WebP conversion.
 7. Create the product and native YouCan page via advanced(youcan_run) or the standalone tool below. Verify price, checkout binding and mobile preview. Publish only when explicitly requested.
 
-## Creative saturation
-
-The thresholds are internal planning heuristics, not Meta auction metrics or guarantees of lower CPM. Count repeated creative concepts based on reviewed hook, demo and angle tags. Deduplicate ad IDs and same-advertiser reposts; keep actual research country and date.
-
-| Similar concepts observed | Plan |
-|---|---|
-| 0 | One available authorized French control plus challenger |
-| 1–3 | One available control; fresh hook, narration and sequence |
-| 4–7 | Two new distinct angles |
-| 8+ | Two fresh angles; explore an unobserved use case |
-| Unknown | Keep up to two available French originals, fill missing slots |
-
-English-only source footage requires two French angles. Keep real product proof; prioritize distinct moving hooks. Use only supplied, licensed or otherwise authorized media and music. Never assume public ad visibility confers reuse rights.
+## French creative refresh (v0.9.3)
+After registering exact, authorized French footage with `media_run(footage, versions)`, optionally set `hookDescription` and `hookSeconds` (3–5, default 3) for the observed opening. `media_run(plan_french_hooks, candidateId)` returns a saved, capped Google Flow batch with one scene per French original, reference stills and the same truthful hook concept. Use the connected Flow MCP once, wait for files and inspect. Call `start_video` with `frenchHooks: [{adUrl, file, reviewNote}]` and only the missing angle briefs. Two French sources need two hook refreshes, one French source needs one refresh + one new French angle; English-only needs two French angles. Flow quota is capped at 20 credits across the revision; no automatic retry. FFmpeg replaces only the opening, preserves the original authorized audio and body timing, strips incidental container metadata, retains explicit attribution tags and writes a provenance sidecar. The original file is never overwritten. Actual output QA remains necessary. Use only authorized media/audio; do not remove watermarks or use metadata changes to misrepresent provenance. Destination saturation remains diagnostic: metadata removal and hook variation do not guarantee lower CPM.
 
 ## Configuration and integrations
 
