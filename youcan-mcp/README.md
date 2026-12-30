@@ -1,5 +1,20 @@
 # YouCan Fast MCP v0.3.0
 A single durable tool for the AFIRCANO seller workflow. No new API key.
+
+## Required connections
+
+See the [full AFIRCANO setup guide](../README.md#complete-setup-connect-every-mcp-to-codex). Register the official remote YouCan MCP **and** connect the local uploader/session; these are different connections. The selected store owner must approve OAuth.
+
+```sh
+# From the AFIRCANO repository root:
+STORE_NAME="YOUR_STORE_NAME"
+codex mcp add youcan --url https://mcp.youcan.shop
+codex mcp login youcan
+codex mcp add youcan_fast --env "YOUCAN_STORE_NAME=$STORE_NAME" -- node "$(pwd)/youcan-mcp/server.cjs"
+npm run youcan:login
+```
+
+Sign in to the intended store in the dedicated Chrome window (port 9344). Leave it open. Use `youcan.get_store_info` to verify the OAuth identity and `youcan_run({action:"status"})` to check uploader readiness. If running via AFIRCANO advanced, set the same `YOUCAN_STORE_NAME` on the engine. [Official YouCan MCP docs](https://docs.youcan.shop/mcp/).
 - The dedicated Chrome profile is used only for local uploads through YouCan's normal seller form.
 - The already authorized YouCan connector is used for product and page writes. The local server cannot directly invoke the host connector; Codex executes each returned next call and passes the small observed result to advance.
 - No passwords, cookies, access tokens or private browser APIs are read or exported. Profile stays in private/ (gitignored).
