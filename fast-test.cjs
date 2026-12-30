@@ -180,7 +180,7 @@ async function main(){
    try{
     await client.connect(new StdioClientTransport({command:process.execPath,args:[path.join(__dirname,'server.cjs')],env:{...process.env,AFIRCANO_DB:path.join(tmp,surface+'.sqlite'),AFIRCANO_ALIBABA_PROVIDER:'',AFIRCANO_SURFACE:surface}}));
     const tools=await client.listTools();lists[surface]=bytes(tools);
-    assert.equal(tools.tools.length,surface==='compact'?9:26);
+    assert.equal(tools.tools.length,surface==='compact'?9:27);
     if(surface==='compact'){
      const res=await client.callTool({name:'workflow_run',arguments:{action:'start',products:[{name:'Synthetic MCP transport'}]}});assert(!res.isError,res.content?.[0]?.text);assert(!res.structuredContent);assert.equal(JSON.parse(res.content[0].text).counts.LOOKUP,1);
      const legacy=await client.callTool({name:'advanced',arguments:{tool:'pricing',args:{unitCostUsd:1.55,packedGramsPerPiece:60}}});assert(!legacy.isError,legacy.content?.[0]?.text);assert.equal(JSON.parse(legacy.content[0].text).markets.TD.suggestedPrice,22000);
@@ -188,7 +188,7 @@ async function main(){
     }
    }finally{await client.close();}
   }
-  console.log('TOOL SCHEMA BENCHMARK bytes: full='+lists.full+', compact='+lists.compact+', reduction='+Math.round(100*(1-lists.compact/lists.full))+'%; 26 → 9 visible tools');
+  console.log('TOOL SCHEMA BENCHMARK bytes: full='+lists.full+', compact='+lists.compact+', reduction='+Math.round(100*(1-lists.compact/lists.full))+'%; 27 → 9 visible tools');
   assert(lists.compact<lists.full);
  }finally{legacy?.db.close();engine.db.close();fs.rmSync(tmp,{recursive:true,force:true});}
 }

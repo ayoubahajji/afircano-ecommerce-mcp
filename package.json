@@ -1,6 +1,6 @@
 {
   "name": "afircano-ecommerce-mcp",
-  "version": "0.9.8",
+  "version": "0.9.9",
   "private": true,
   "description": "Open-source MCP-first e-commerce research, unit economics, landing pages and creative workflows",
   "license": "MIT",
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node server.cjs",
-    "test": "node test.cjs && node fast-test.cjs && node youcan-mcp/test.cjs",
+    "test": "node test.cjs && node fast-test.cjs && node alibaba-browser-test.cjs && node youcan-mcp/test.cjs",
     "owner": "node owner.cjs",
     "voice": "node voice-server.cjs",
     "cutline": "node cutline-server.cjs",

@@ -151,9 +151,9 @@ async function main(){
  const transport=new StdioClientTransport({command:process.execPath,args:[path.join(__dirname,'server.cjs')],env:{...process.env,AFIRCANO_DB:path.join(dir,'mcp.sqlite'),AFIRCANO_ALIBABA_PROVIDER:'',AFIRCANO_SURFACE:'full'}});
  try{
  await client.connect(transport);
- const tools=await client.listTools();assert.equal(tools.tools.length,26);
+ const tools=await client.listTools();assert.equal(tools.tools.length,27);
  async function call(name,arguments_){const r=await client.callTool({name,arguments:arguments_});assert(!r.isError,r.content?.[0]?.text);return r.structuredContent;}
- assert.equal((await call('integrations',{workflow:'video'})).version,'0.9.8');
+ assert.equal((await call('integrations',{workflow:'video'})).version,'0.9.9');
  assert.equal((await call('weight_check',{supplierUrl:fixture.supplierUrl,packedGramsPerPiece:400})).status,'REJECTED');
  assert.equal((await call('alibaba_source',{action:'search',products:[sourcingProduct]})).status,'SEARCH_REQUIRED');
  assert.equal((await call('alibaba_source',{action:'evaluate',products:[{...sourcingProduct,offers:[sourcingOffer]}]})).results[0].bestOffer.markets.TD.suggestedPrice,22000);
@@ -165,7 +165,7 @@ async function main(){
  assert.equal((await call('creative_queue',{action:'claim',kind:'video',worker:'test',candidateId:records.results[0].id})).candidateId,records.results[0].id);
  assert.equal((await call('product_start',{supplierUrl:fixture.supplierUrl})).status,'EXISTING');
  const single=await call('candidate',{id:records.results[0].id});assert(!("score" in single.qa));
- console.log('PASS real stdio MCP: 26 tools, batch intake, pricing, QA, automatic eligible queue and blocked HOLD');
+ console.log('PASS real stdio MCP: 27 tools, batch intake, pricing, QA, automatic eligible queue and blocked HOLD');
  }finally{await client.close();eng.db.close();fs.rmSync(dir,{recursive:true,force:true});}
 }
 main().catch(e=>{console.error(e.stack);process.exitCode=1;});
